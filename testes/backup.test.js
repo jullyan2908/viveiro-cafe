@@ -157,3 +157,35 @@ test("formato novo preserva entrega, cancelamento, lixeira, vários itens e ajus
     const renovado = normalizarBackup(entrada, { agora: 5000, renovarLixeira: true });
     assert.equal(renovado.clientes[0].removidoEm, 5000);
 });
+
+test("retiradas da venda passam pelo backup e as quebradas ficam de fora", () => {
+    const venda = {
+        id: "v1", clienteId: "c1", clienteNome: "Fazenda Santa Rita", data: "2026-11-03", valorPago: 10000, entregue: false, criadoEm: 5,
+        itens: [{ produtoId: "e1", produto: "Catuaí", quantidade: 25000, valor: 27500 }],
+        retiradas: [
+            { id: "r1", data: "2026-11-05", itens: [{ produtoId: "e1", produto: "Catuaí", quantidade: 4000 }], obs: " Caminhão do Zé ", criadoEm: 7 },
+            { id: "r2", data: "2026-11-12", itens: [{ produtoId: "e1", quantidade: 3000 }], criadoEm: 8 },
+            { id: "r1", data: "2026-11-20", itens: [{ produtoId: "e1", quantidade: 6000 }], criadoEm: 9 },   // id repetido: ganha outro
+            { id: "r4", data: "ontem", itens: [{ produtoId: "e1", quantidade: 1 }] },                         // sem data
+            { id: "r5", data: "2026-11-21", itens: [{ produtoId: "e1", quantidade: 2.5 }] },                  // meia muda
+            "lixo"
+        ]
+    };
+    const n = normalizarBackup({
+        app: "viveiro-cafe", versao: 2,
+        clientes: [{ id: "c1", nome: "Fazenda Santa Rita" }],
+        estoque: [{ id: "e1", nome: "Catuaí", quantidade: 1000 }],
+        vendas: [venda], ajustes: []
+    }, { agora: 1000 });
+    assert.equal(n.ok, true);
+    const r = n.vendas[0].retiradas;
+    assert.equal(r.length, 3);
+    assert.deepEqual(r[0], { id: "r1", data: "2026-11-05", itens: [{ produtoId: "e1", produto: "Catuaí", quantidade: 4000 }], obs: "Caminhão do Zé", criadoEm: 7 });
+    assert.deepEqual(r[1], { id: "r2", data: "2026-11-12", itens: [{ produtoId: "e1", quantidade: 3000 }], criadoEm: 8 });
+    assert.notEqual(r[2].id, "r1");
+    assert.equal(r[2].itens[0].quantidade, 6000);
+    assert.ok(n.avisos.some(a => a === "3 retiradas incompletas foram ignoradas na venda de Fazenda Santa Rita."), n.avisos.join(" | "));
+    // venda sem retiradas não ganha o campo
+    const sem = normalizarBackup({ app: "viveiro-cafe", versao: 2, clientes: [], estoque: [], vendas: [{ ...venda, retiradas: undefined }], ajustes: [] });
+    assert.equal("retiradas" in sem.vendas[0], false);
+});
