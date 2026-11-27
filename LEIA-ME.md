@@ -1,8 +1,34 @@
-# Viveiro Café — versão 2
+# Viveiro Café — versão 2.1
 
 App de estoque, clientes e vendas das mudas de café. Funciona no celular e no computador, instala como aplicativo e continua funcionando sem internet.
 
-## O que há de novo
+## Novidade da 2.1: retirada aos poucos
+
+Para pedidos grandes que saem do viveiro em vários caminhões (por exemplo, 25.000 mudas que vão em levas de 4.000, 3.000, 6.000…):
+
+- **Registrar retirada:** na venda, toque em **Registrar retirada**, digite quantas mudas saíram (ou toque em **Levou tudo**), a data e, se quiser, uma observação (placa, motorista). Antes de salvar o app já mostra como fica: "com esta retirada, 17.000 de 25.000; ainda vão faltar 8.000".
+- **Na venda:** a parte **Retiradas** mostra quanto já saiu, quanto falta, cada caminhão e quanto o cliente já levou em dinheiro comparado ao que pagou. **Enviar resumo** manda pelo WhatsApp algo como "Registrei a retirada de 6.000 Catuaí Vermelho 144 em 05/11. Até agora saíram 13.000 de 25.000 mudas; faltam 12.000."
+- **Na lista de vendas:** a venda mostra "13.000 de 25.000 retiradas" com uma barrinha.
+- **Venda com várias variedades:** um campo para cada variedade.
+- **Lançou errado?** Toque na retirada para corrigir ou apagar (com Desfazer).
+- **Quando sai a última muda**, a venda fica como Entregue sozinha.
+- **Estoque:** continua baixando na hora da venda, como antes; a retirada só marca o que já saiu do viveiro. A variedade mostra quantas mudas vendidas ainda estão no viveiro esperando retirada, e a contagem de estoque avisa para não contá-las.
+- **Cancelar uma venda que já começou a sair** devolve ao estoque só as mudas que não saíram.
+- **Vendas de antes do controle de entrega** ganham o botão **Controlar retiradas**.
+- **Excel:** colunas Retirado e Falta retirar na aba Vendas e uma aba nova, Retiradas.
+- O botão "Marcar como entregue" foi trocado por **Registrar retirada** → **Levou tudo**.
+
+### Como atualizar (quem já usa a versão 2.0)
+
+O pacote da 2.1 traz só os arquivos que mudaram, nas mesmas pastas. O seu `js/config.js` (dados do Firebase) não vem nele e fica como está.
+
+1. Suba os arquivos do pacote por cima dos atuais, no mesmo lugar onde o app está publicado, mantendo as pastas (`js/`, `js/telas/`, `css/`…). No GitHub: Add file → Upload files, arraste o conteúdo da pasta e confirme em Commit changes.
+2. Abra o app em cada aparelho e toque em **Atualizar** quando aparecer "Nova versão disponível".
+3. Não precisa mexer nas regras do Firestore nem refazer a migração.
+
+> Atualize todos os aparelhos. Um aparelho ainda na 2.0 mostra as vendas, mas não enxerga as retiradas.
+
+## O que veio na versão 2
 
 - **Telas novas para o celular:** abas embaixo (Painel, Estoque, Vendas, Clientes, Mais), botões grandes, confirmações dentro do app e telas de carregamento, de erro e de "nada aqui ainda".
 - **Painel que mostra o que importa:** quanto você tem a receber, estoque total, vendas para entregar, vendas sem preço, variedades com estoque baixo e **Quem me deve**, com botão para cobrar pelo WhatsApp.
@@ -16,7 +42,7 @@ App de estoque, clientes e vendas das mudas de café. Funciona no celular e no c
 
 ## Como publicar (nesta ordem)
 
-**1. Guarde um backup do app atual.** No app de hoje: Mais → Salvar backup. É só garantia: a migração não apaga nem altera nada do que já existe.
+**1. Guarde um backup do app atual.** No app de hoje: Ferramentas → Salvar backup. É só garantia: a migração não apaga nem altera nada do que já existe.
 
 **2. Publique as regras do Firestore.** No Console do Firebase: Firestore Database → aba Regras → cole o conteúdo de `firestore.rules` → Publicar. Faça isso **antes** de abrir a versão 2: sem essas regras o app mostra "Acesso negado".
 
@@ -48,8 +74,8 @@ O app já recusa arquivos acima de 8 MB, mas isso não vale para quem usar o pre
 
 ## Para quem mexe no código
 
-- `npm test` roda os testes automáticos (precisa de Node 18 ou mais novo). Eles cobrem as contas, a migração, o backup, o Excel e a lista de arquivos para uso sem internet.
-- **Depois de mudar qualquer arquivo do app, rode `npm run versao`** e publique. Isso atualiza `js/versao.js`, que faz os aparelhos perceberem a versão nova e guardarem os arquivos certos para uso sem internet. Se você esquecer, `npm test` avisa. Para mudar o número da versão: `npm run versao 2.1.0`.
+- `npm test` roda os testes automáticos (precisa de Node 18 ou mais novo). Eles cobrem as contas, as retiradas, a migração, o backup, o Excel e a lista de arquivos para uso sem internet.
+- **Depois de mudar qualquer arquivo do app, rode `npm run versao`** e publique. Isso atualiza `js/versao.js`, que faz os aparelhos perceberem a versão nova e guardarem os arquivos certos para uso sem internet. Se você esquecer, `npm test` avisa. Para mudar o número da versão: `npm run versao 2.2.0` (troca também no `package.json`).
 - Para testar no computador: `npx serve .` (ou `python3 -m http.server 8080`) e abra `http://localhost:8080`.
 - Ajustes simples ficam em `js/config.js`: estoque mínimo padrão, dias da lixeira, dias para o aviso de backup, botão "Criar conta" e dados do Cloudinary.
 - Pastas: `js/` (lógica), `js/telas/` (uma tela por arquivo), `css/estilo.css`, `vendor/` (Firebase e Excel guardados no próprio app, sem depender de CDN), `testes/` e `tools/`.
