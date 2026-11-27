@@ -58,6 +58,36 @@ function camposLixeira(item, destino, { agora, renovarLixeira }) {
 
 // entrada: objeto lido do arquivo (qualquer coisa, inclusive lixo)
 // devolve { ok, erro?, versao, clientes, estoque, vendas, ajustes, descartados, avisos, contagem }
+// retiradas de uma venda (caminhões que levaram parte das mudas); as inválidas ficam de fora
+function normalizarRetiradas(lista, refProduto, agora) {
+    if (!Array.isArray(lista)) return { retiradas: [], ignoradas: 0 };
+    const ids = new Set();
+    const retiradas = [];
+    let ignoradas = 0;
+    lista.forEach(r => {
+        if (!ehObjeto(r) || !Array.isArray(r.itens) || !ehDataISO(r.data)) { ignoradas++; return; }
+        const itens = [];
+        r.itens.forEach(i => {
+            if (!ehObjeto(i)) return;
+            const q = Number(i.quantidade);
+            if (!Number.isInteger(q) || q < 1) return;
+            const item = { produtoId: refProduto(i.produtoId), quantidade: q };
+            const produto = corta(i.produto, 200);
+            if (produto) item.produto = produto;
+            itens.push(item);
+        });
+        if (!itens.length) { ignoradas++; return; }
+        let id = typeof r.id === "string" && idValido(r.id) ? r.id : novoId();
+        while (ids.has(id)) id = novoId();
+        ids.add(id);
+        const saida = { id, data: r.data, itens, criadoEm: Number(r.criadoEm) > 0 ? Number(r.criadoEm) : agora };
+        const obs = corta(r.obs, 120);
+        if (obs) saida.obs = obs;
+        retiradas.push(saida);
+    });
+    return { retiradas, ignoradas };
+}
+
 export function normalizarBackup(entrada, { agora = Date.now(), renovarLixeira = false } = {}) {
     const falha = erro => ({
         ok: false, erro, versao: 0, clientes: [], estoque: [], vendas: [], ajustes: [],
@@ -196,6 +226,9 @@ export function normalizarBackup(entrada, { agora = Date.now(), renovarLixeira =
             out.cancelada = true;
             out.canceladaEm = Number(v.canceladaEm) > 0 ? Number(v.canceladaEm) : agora;
         }
+        const { retiradas, ignoradas } = normalizarRetiradas(v.retiradas, refProduto, agora);
+        if (retiradas.length) out.retiradas = retiradas;
+        if (ignoradas) avisos.push(`${plural(ignoradas, "retirada incompleta foi ignorada", "retiradas incompletas foram ignoradas")} na venda de ${nomeCliente || "um cliente"}.`);
         camposLixeira(v, out, opc);
         vendas.push(out);
     });

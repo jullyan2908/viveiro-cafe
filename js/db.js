@@ -17,7 +17,7 @@
 
 import { FIREBASE_CONFIG } from "./config.js";
 import { estado, COLECOES, notificar, estoquePorId } from "./estado.js";
-import { deltaEstoque, expirouNaLixeira } from "./regras.js";
+import { deltaEstoque, expirouNaLixeira, retiradasDaVenda, entregaVenda, mudasQueNaoSairam } from "./regras.js";
 import { dataLocal } from "./util.js";
 
 const fb = globalThis.firebase;
@@ -244,10 +244,13 @@ export function registrarVenda({ clienteId, clienteNome, itens, valorPago, data,
 
 export function editarVenda(antiga, { clienteId, clienteNome, itens, valorPago, data, retirada }) {
     const lote = firestore.batch();
-    lote.update(documento("vendas", antiga.id), {
+    const campos = {
         clienteId, clienteNome: clienteNome || "", itens, valorPago, data,
         retirada: retirada ? retirada : FV().delete()
-    });
+    };
+    // com retiradas, mudar as quantidades pode completar (ou reabrir) a entrega
+    if (retiradasDaVenda(antiga).length) Object.assign(campos, camposDeEntrega({ ...antiga, itens }));
+    lote.update(documento("vendas", antiga.id), campos);
     aplicarDeltasDeEstoque(lote, deltaEstoque(antiga.itens, itens));
     enviar(lote);
 }
@@ -273,19 +276,62 @@ export function marcarEntrega(venda, entregue) {
     enviar(lote);
 }
 
-// cancelar devolve as mudas ao estoque e mantém a venda no histórico (fora dos totais)
+// cancelar devolve ao estoque as mudas que ainda não saíram do viveiro (as já retiradas
+// foram embora de verdade) e mantém a venda no histórico, fora dos totais
 export function cancelarVenda(venda) {
     const lote = firestore.batch();
     lote.update(documento("vendas", venda.id), { cancelada: true, canceladaEm: agoraMs() });
-    aplicarDeltasDeEstoque(lote, deltaEstoque(venda.itens, []));
+    aplicarDeltasDeEstoque(lote, deltaEstoque(mudasQueNaoSairam(venda), []));
     enviar(lote);
 }
 
-// desfaz o cancelamento: as mudas saem do estoque de novo
+// desfaz o cancelamento: as mesmas mudas saem do estoque de novo
+// (as retiradas de uma venda cancelada não mudam, então a conta é a mesma)
 export function reativarVenda(venda) {
     const lote = firestore.batch();
     lote.update(documento("vendas", venda.id), { cancelada: FV().delete(), canceladaEm: FV().delete() });
-    aplicarDeltasDeEstoque(lote, deltaEstoque([], venda.itens));
+    aplicarDeltasDeEstoque(lote, deltaEstoque([], mudasQueNaoSairam(venda)));
+    enviar(lote);
+}
+
+// ----- retiradas (cada caminhão que leva uma parte da venda) -----
+// arrayUnion/arrayRemove: dois aparelhos registrando ao mesmo tempo não apagam um ao outro.
+// O estoque não muda aqui: as mudas já saíram do estoque quando a venda foi registrada.
+// retirada = { id, data, itens: [{ produtoId, produto, quantidade }], obs?, criadoEm }
+
+function camposDeEntrega(vendaDepois) {
+    const entregue = entregaVenda(vendaDepois) === "entregue";
+    return { entregue, entregueEm: entregue ? agoraMs() : FV().delete() };
+}
+
+export function registrarRetirada(venda, retirada) {
+    const lote = firestore.batch();
+    const depois = { ...venda, retiradas: [...retiradasDaVenda(venda), retirada] };
+    lote.update(documento("vendas", venda.id), { retiradas: FV().arrayUnion(retirada), ...camposDeEntrega(depois) });
+    enviar(lote);
+}
+
+// restaurar: { entregue, entregueEm } de antes (usado pelo "Desfazer" logo depois de registrar)
+export function apagarRetirada(venda, retirada, { restaurar = null } = {}) {
+    const lote = firestore.batch();
+    const depois = { ...venda, retiradas: retiradasDaVenda(venda).filter(r => r.id !== retirada.id) };
+    const entrega = restaurar
+        ? {
+            entregue: typeof restaurar.entregue === "boolean" ? restaurar.entregue : FV().delete(),
+            entregueEm: Number(restaurar.entregueEm) > 0 ? Number(restaurar.entregueEm) : FV().delete()
+        }
+        : camposDeEntrega(depois);
+    lote.update(documento("vendas", venda.id), { retiradas: FV().arrayRemove(retirada), ...entrega });
+    enviar(lote);
+}
+
+// corrigir = tirar a versão antiga e pôr a nova, no mesmo lote
+export function substituirRetirada(venda, antiga, nova) {
+    const lote = firestore.batch();
+    const ref = documento("vendas", venda.id);
+    const depois = { ...venda, retiradas: retiradasDaVenda(venda).filter(r => r.id !== antiga.id).concat([nova]) };
+    lote.update(ref, { retiradas: FV().arrayRemove(antiga) });
+    lote.update(ref, { retiradas: FV().arrayUnion(nova), ...camposDeEntrega(depois) });
     enviar(lote);
 }
 

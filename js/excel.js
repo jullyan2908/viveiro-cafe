@@ -1,14 +1,15 @@
 // ======================================
 // Planilha Excel (.xlsx)
 // Recebe a biblioteca (XLSX) de fora, assim dá para testar em Node.
-// Abas: Clientes, Estoque, Vendas (um pedido por linha) e Itens vendidos.
+// Abas: Clientes, Estoque, Vendas (um pedido por linha), Itens vendidos e Retiradas (cada caminhão).
 // Vendas canceladas e itens da lixeira não entram.
 // ======================================
 
 import { arred, ehDataISO } from "./util.js";
 import {
     itensDaVenda, quantidadeVenda, totalVenda, pagoVenda, saldoVenda, statusVenda, entregaVenda,
-    vendaAtiva, ordenarVendas, resumoItens, nomeDoCliente, situacaoEstoque, minimoDe, devedores
+    vendaAtiva, ordenarVendas, resumoItens, nomeDoCliente, situacaoEstoque, minimoDe, devedores,
+    situacaoRetiradas, retiradasDaVenda, ordenarRetiradas, chaveItem
 } from "./regras.js";
 
 const MOEDA = '"R$" #,##0.00';
@@ -69,8 +70,17 @@ export function montarPlanilha(XLSX, { clientes = [], estoque = [], vendas = [] 
         estoque.filter(e => !e.removido).map(e => [texto(e.nome), num(e.quantidade), num(minimoDe(e)), texto(ROTULO_ESTOQUE[situacaoEstoque(e)])]),
         [30, 14, 12, 12]), "Estoque");
 
+    // quanto já saiu e quanto falta sair (vazio nas vendas de antes do controle de entrega)
+    const retiradoEFalta = v => {
+        const entrega = entregaVenda(v);
+        if (entrega === "nao_controlada") return [texto(""), texto("")];
+        const sit = situacaoRetiradas(v);
+        if (entrega === "entregue" && !retiradasDaVenda(v).length) return [num(sit.total), num(0)];
+        return [num(sit.retirado), num(sit.falta)];
+    };
+
     XLSX.utils.book_append_sheet(wb, aba(XLSX,
-        ["Data", "Cliente", "Mudas", "Quantidade", "Valor", "Situação", "Valor pago", "Falta receber", "Entrega", "Retirada prevista"],
+        ["Data", "Cliente", "Mudas", "Quantidade", "Valor", "Situação", "Valor pago", "Falta receber", "Entrega", "Retirado", "Falta retirar", "Retirada prevista"],
         ativas.map(v => {
             const total = totalVenda(v);
             return [
@@ -83,10 +93,11 @@ export function montarPlanilha(XLSX, { clientes = [], estoque = [], vendas = [] 
                 moeda(pagoVenda(v)),
                 total === null ? texto("") : moeda(saldoVenda(v)),
                 texto(ROTULO_ENTREGA[entregaVenda(v)]),
+                ...retiradoEFalta(v),
                 data(v.retirada)
             ];
         }),
-        [12, 28, 40, 12, 14, 18, 14, 14, 12, 16]), "Vendas");
+        [12, 28, 40, 12, 14, 18, 14, 14, 12, 12, 14, 16]), "Vendas");
 
     const linhasItens = [];
     ativas.forEach(v => {
@@ -105,6 +116,22 @@ export function montarPlanilha(XLSX, { clientes = [], estoque = [], vendas = [] 
     XLSX.utils.book_append_sheet(wb, aba(XLSX,
         ["Data", "Cliente", "Variedade", "Quantidade", "Preço por muda", "Valor do item"],
         linhasItens, [12, 28, 30, 12, 16, 16]), "Itens vendidos");
+
+    // uma linha por variedade de cada retirada, da mais antiga para a mais nova
+    const linhasRetiradas = [];
+    ativas.forEach(v => {
+        const nomes = new Map(itensDaVenda(v).map(i => [chaveItem(i), i.produto]));
+        ordenarRetiradas(retiradasDaVenda(v)).reverse().forEach(r => {
+            r.itens.forEach(i => linhasRetiradas.push({
+                data: r.data || "", criadoEm: Number(r.criadoEm) || 0,
+                linha: [data(r.data), texto(nomeDoCliente(v, clientesPorId)), texto(i.produto || nomes.get(chaveItem(i)) || ""), num(i.quantidade), texto(r.obs || "")]
+            }));
+        });
+    });
+    linhasRetiradas.sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : a.criadoEm - b.criadoEm));
+    XLSX.utils.book_append_sheet(wb, aba(XLSX,
+        ["Data", "Cliente", "Variedade", "Quantidade", "Observação"],
+        linhasRetiradas.map(l => l.linha), [12, 28, 30, 12, 34]), "Retiradas");
 
     return wb;
 }

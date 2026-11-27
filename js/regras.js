@@ -5,8 +5,8 @@
 
 import { MINIMO_PADRAO, DIAS_LIXEIRA, DIAS_ALERTA_BACKUP } from "./config.js";
 import {
-    arred, dinheiro, numero, plural, paraNumero, paraInteiro, comparar, contem,
-    ehDataISO, mesDe, primeiroNome, diasDesdeMs
+    arred, dinheiro, numero, plural, paraNumero, paraInteiro, comparar, contem, normalizar,
+    ehDataISO, dataBR, mesDe, primeiroNome, diasDesdeMs
 } from "./util.js";
 
 // ---------- vendas ----------
@@ -64,9 +64,137 @@ export function statusVenda(v) {
 }
 
 // 'pendente' | 'entregue' | 'nao_controlada' (vendas antigas, de antes do controle de entrega)
+// Quando a venda tem retiradas registradas, são elas que mandam: fica entregue quando sai tudo.
 export function entregaVenda(v) {
+    if (retiradasDaVenda(v).length) return situacaoRetiradas(v).falta === 0 ? "entregue" : "pendente";
     if (typeof v?.entregue !== "boolean") return "nao_controlada";
     return v.entregue ? "entregue" : "pendente";
+}
+
+// ---------- retiradas (a venda sai do viveiro aos poucos: cada caminhão é uma retirada) ----------
+//   retiradas: [{ id, data, itens: [{ produtoId, produto, quantidade }], obs?, criadoEm }]
+// O estoque já baixou quando a venda foi registrada; a retirada só marca o que saiu do viveiro.
+
+// liga a variedade da retirada à variedade da venda (pelo id; sem id, pelo nome)
+export const chaveItem = i => (i?.produtoId ? `id:${i.produtoId}` : `nome:${normalizar(i?.produto).replace(/\s+/g, " ").trim()}`);
+
+export function retiradasDaVenda(v) {
+    return Array.isArray(v?.retiradas) ? v.retiradas.filter(r => r && typeof r === "object" && Array.isArray(r.itens)) : [];
+}
+
+// da mais nova para a mais antiga
+export function ordenarRetiradas(lista) {
+    return lista.slice().sort((a, b) =>
+        comparar(b.data || "", a.data || "") || (Number(b.criadoEm) || 0) - (Number(a.criadoEm) || 0));
+}
+
+export const quantidadeDaRetirada = r => (r?.itens || []).reduce((s, i) => s + (Number(i.quantidade) || 0), 0);
+
+// Quanto já saiu e quanto falta, no total e por variedade.
+// ignorarId: deixa de fora uma retirada (a que está sendo corrigida).
+export function situacaoRetiradas(v, { ignorarId = null } = {}) {
+    const retiradas = retiradasDaVenda(v).filter(r => !ignorarId || r.id !== ignorarId);
+    const saiu = new Map();
+    for (const r of retiradas) {
+        for (const i of r.itens) {
+            const q = Number(i.quantidade) || 0;
+            if (q > 0) saiu.set(chaveItem(i), (saiu.get(chaveItem(i)) || 0) + q);
+        }
+    }
+    const itens = itensDaVenda(v).map(i => {
+        const quantidade = Number(i.quantidade) || 0;
+        const retirado = saiu.get(chaveItem(i)) || 0;
+        return { produtoId: i.produtoId ?? null, produto: i.produto, quantidade, retirado, falta: Math.max(0, quantidade - retirado) };
+    });
+    return {
+        retiradas: ordenarRetiradas(retiradas),
+        itens,
+        total: itens.reduce((s, i) => s + i.quantidade, 0),
+        retirado: itens.reduce((s, i) => s + i.retirado, 0),
+        falta: itens.reduce((s, i) => s + i.falta, 0),
+        excesso: itens.reduce((s, i) => s + Math.max(0, i.retirado - i.quantidade), 0)
+    };
+}
+
+// quantas mudas desta venda ainda vão sair do viveiro (0 se já saiu tudo, se foi cancelada
+// ou se a venda é de antes do controle de entrega)
+export function faltaRetirar(v) {
+    if (!vendaAtiva(v) || entregaVenda(v) !== "pendente") return 0;
+    return situacaoRetiradas(v).falta;
+}
+
+// o que volta ao estoque se a venda for cancelada: só o que ainda não saiu do viveiro
+export function mudasQueNaoSairam(v) {
+    return situacaoRetiradas(v).itens
+        .filter(i => i.falta > 0)
+        .map(i => ({ produtoId: i.produtoId, produto: i.produto, quantidade: i.falta }));
+}
+
+// valor, pelo preço combinado, das mudas que já saíram (null se falta definir preço)
+export function valorRetirado(v) {
+    if (totalVenda(v) === null) return null;
+    const itens = itensDaVenda(v);
+    const sit = situacaoRetiradas(v);
+    return arred(sit.itens.reduce((s, it, idx) => {
+        const q = Number(itens[idx].quantidade) || 0;
+        return q > 0 ? s + (Number(itens[idx].valor) / q) * Math.min(it.retirado, q) : s;
+    }, 0));
+}
+
+// mudas vendidas que ainda estão no viveiro esperando retirada, por variedade (Map produtoId → mudas)
+export function aRetirarPorProduto(vendas) {
+    const m = new Map();
+    for (const v of vendas) {
+        if (faltaRetirar(v) <= 0) continue;
+        for (const i of situacaoRetiradas(v).itens) {
+            if (i.produtoId && i.falta > 0) m.set(i.produtoId, (m.get(i.produtoId) || 0) + i.falta);
+        }
+    }
+    return m;
+}
+
+// Retirada digitada → erros por variedade + dados prontos para gravar.
+//   quantidades: { [chaveItem]: "4.000" }   editando: a retirada que está sendo corrigida
+export function validarRetirada(venda, { quantidades = {}, data = "", obs = "", editando = null } = {}) {
+    const antes = situacaoRetiradas(venda, { ignorarId: editando?.id });
+    const erros = { itens: {}, data: "" };
+    const itens = [];
+    let soma = 0;
+
+    antes.itens.forEach(it => {
+        const chave = chaveItem(it);
+        const texto = String(quantidades[chave] ?? "").trim();
+        if (texto === "") return;
+        const q = paraInteiro(texto);
+        if (!Number.isFinite(q) || q < 0) { erros.itens[chave] = "Informe um número inteiro de mudas"; return; }
+        if (q === 0) return;
+        if (q > it.falta) {
+            erros.itens[chave] = it.falta === 0 ? "Já saiu tudo desta variedade"
+                : it.falta === 1 ? "Falta só 1 muda" : `Faltam só ${numero(it.falta)} mudas`;
+            return;
+        }
+        itens.push({ produtoId: it.produtoId, produto: it.produto, quantidade: q });
+        soma += q;
+    });
+
+    if (!itens.length && !Object.keys(erros.itens).length) {
+        const primeira = antes.itens.find(i => i.falta > 0) || antes.itens[0];
+        if (primeira) erros.itens[chaveItem(primeira)] = "Informe quantas mudas saíram";
+    }
+
+    if (!ehDataISO(data)) erros.data = "Informe a data da retirada";
+    else if (ehDataISO(venda?.data) && data < venda.data) erros.data = `A retirada não pode ser antes da venda (${dataBR(venda.data)})`;
+
+    const ok = itens.length > 0 && !Object.keys(erros.itens).length && !erros.data;
+    const obsLimpa = String(obs ?? "").trim().replace(/\s+/g, " ").slice(0, 120);
+    return {
+        ok,
+        erros,
+        antes,
+        soma,
+        depois: { total: antes.total, retirado: antes.retirado + soma, falta: Math.max(0, antes.falta - soma) },
+        dados: { data, itens, ...(obsLimpa ? { obs: obsLimpa } : {}) }
+    };
 }
 
 // conta nos totais? (não está na lixeira e não foi cancelada)
@@ -112,7 +240,7 @@ export function resumoDoPainel({ vendas = [], estoque = [], clientes = [] }) {
         }
         if (entregaVenda(v) === "pendente") {
             aEntregar++;
-            mudasAEntregar += qtd;
+            mudasAEntregar += situacaoRetiradas(v).falta;
         }
     }
 
@@ -278,7 +406,7 @@ export function deltaEstoque(itensAntigos = [], itensNovos = []) {
 // `dados` é preenchido mesmo com erros, para o resumo ao vivo.
 export function validarVenda({
     clienteId, itens = [], entrada = "", data = "", retirada = "",
-    estoque = [], clientes = [], itensAntigos = []
+    estoque = [], clientes = [], itensAntigos = [], retiradas = []
 }) {
     const erros = { cliente: "", itens: [], entrada: "", data: "", retirada: "", geral: "" };
 
@@ -290,6 +418,10 @@ export function validarVenda({
     for (const i of itensAntigos) {
         devolvidas.set(i.produtoId, (devolvidas.get(i.produtoId) || 0) + (Number(i.quantidade) || 0));
     }
+
+    // venda com retiradas: o que já saiu do viveiro não pode sumir da venda
+    const jaSaiu = situacaoRetiradas({ itens: itensAntigos, retiradas }).itens.filter(i => i.retirado > 0);
+    const saiuDe = new Map(jaSaiu.map(i => [chaveItem(i), i]));
 
     const limpos = [];
     const vistos = new Set();
@@ -306,7 +438,9 @@ export function validarVenda({
         if (it.produtoId) vistos.add(it.produtoId);
 
         const qtd = paraInteiro(it.quantidade);
+        const saida = produto ? saiuDe.get(chaveItem({ produtoId: produto.id, produto: produto.nome })) : null;
         if (!Number.isFinite(qtd) || qtd < 1) e.quantidade = "Informe a quantidade (número inteiro)";
+        else if (saida && qtd < saida.retirado) e.quantidade = `Já saíram ${numero(saida.retirado)} mudas desta variedade`;
         else if (produto) {
             const disponivel = (Number(produto.quantidade) || 0) + (devolvidas.get(produto.id) || 0);
             if (qtd > disponivel) {
@@ -338,6 +472,11 @@ export function validarVenda({
     });
 
     if (!itens.length) erros.geral = "Adicione pelo menos uma variedade";
+    else {
+        const ficou = new Set(itens.map(it => chaveItem({ produtoId: it.produtoId, produto: estoque.find(p => p.id === it.produtoId)?.nome })));
+        const sumiu = jaSaiu.find(i => !ficou.has(chaveItem(i)));
+        if (sumiu) erros.geral = `Já saíram mudas de ${sumiu.produto}: essa variedade não pode sair da venda.`;
+    }
 
     // total só existe quando todas as linhas estão válidas e com preço
     const total = itens.length > 0 && limpos.length === itens.length && !algumSemPreco
@@ -440,6 +579,21 @@ export function mensagemCobranca(cliente, saldo) {
 export function mensagemMudasProntas(cliente, itens) {
     const nome = primeiroNome(cliente?.nome);
     return `Olá${nome ? ", " + nome : ""}! Suas mudas já estão prontas (${resumoItens(itens)}). Vamos combinar o melhor dia para a retirada?`;
+}
+
+// resumo de uma retirada para mandar ao cliente
+export function mensagemRetirada(cliente, venda, retirada) {
+    const nome = primeiroNome(cliente?.nome);
+    const nomes = new Map(itensDaVenda(venda).map(i => [chaveItem(i), i.produto]));
+    const saiu = (retirada?.itens || [])
+        .map(i => `${numero(i.quantidade)} ${i.produto || nomes.get(chaveItem(i)) || "mudas"}`)
+        .join(", ");
+    const dia = ehDataISO(retirada?.data) ? ` em ${retirada.data.slice(8, 10)}/${retirada.data.slice(5, 7)}` : "";
+    const sit = situacaoRetiradas(venda);
+    const fim = sit.falta > 0
+        ? ` Até agora saíram ${numero(sit.retirado)} de ${numero(sit.total)} mudas; faltam ${numero(sit.falta)}.`
+        : ` Com ela, as ${numero(sit.total)} mudas foram todas retiradas. Obrigado!`;
+    return `Olá${nome ? ", " + nome : ""}! Registrei a retirada de ${saiu}${dia}.${fim}`;
 }
 
 export function mensagemOla(cliente) {
