@@ -475,6 +475,7 @@ ul.atencao li + li { border-top: 1px solid var(--linha); }
 .resumo-estoque .numero-grande { font: 700 52px/1 var(--serifa); font-variant-numeric: lining-nums tabular-nums; }
 .resumo-estoque .barra-estoque { margin: 12px 0 8px; }
 .resumo-estoque .aviso-bloco { margin-top: 12px; }
+.resumo-estoque .aguardando { margin-top: 6px; font-size: 14px; }
 
 .historico li { display: grid; grid-template-columns: 54px 1fr auto; align-items: baseline; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--linha); }
 .historico { border-top: 1px solid var(--linha); }
@@ -529,6 +530,52 @@ ul.atencao li + li { border-top: 1px solid var(--linha); }
 
 .acoes-lista { display: grid; gap: 10px; margin-top: 16px; }
 .zona-cuidado { display: grid; gap: 10px; margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--linha); }
+
+/* ---------- retiradas (a venda sai do viveiro aos poucos) ---------- */
+
+.linha-saindo { display: flex; align-items: center; gap: 5px; color: var(--texto); font-size: 13px; }
+.linha-saindo .icone { color: var(--texto2); }
+.barra-fina { display: block; height: 4px; margin-top: 2px; overflow: hidden; border-radius: 999px; background: rgba(241, 230, 210, 0.14); }
+.barra-fina > span { display: block; height: 100%; border-radius: inherit; background: var(--verde2); }
+
+.retiradas { margin-top: 24px; }
+.retiradas-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+.retiradas-topo .subtitulo { margin: 0; }
+.retiradas-topo .botao.texto { margin-right: -12px; }
+.retiradas-numero { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.retiradas-grande { font: 700 28px/1.15 var(--serifa); font-variant-numeric: lining-nums tabular-nums; }
+.retiradas .progresso { margin: 10px 0 8px; }
+.retiradas-nada { color: var(--texto2); }
+.retiradas-falta { color: var(--laranja); font-size: 15px; font-weight: 600; }
+.retiradas-tudo { display: flex; align-items: center; gap: 6px; color: var(--verde2); font-size: 15px; font-weight: 600; }
+.retiradas > .muted { margin-top: 2px; font-size: 14px; }
+.retiradas .aviso-bloco { margin: 10px 0 0; }
+.retiradas-variedades { margin: 0 0 8px; }
+.retiradas-variedades li { display: flex; justify-content: space-between; gap: 12px; color: var(--texto2); font-size: 14px; }
+
+.lista-retiradas { margin-top: 12px; border-top: 1px solid var(--linha); }
+.lista-retiradas li { border-bottom: 1px solid var(--linha); }
+.linha-retirada {
+    display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: baseline; gap: 10px;
+    width: 100%; min-height: 44px; padding: 10px 0;
+    border: 0; background: none; color: inherit; font: inherit; text-align: left;
+}
+button.linha-retirada { cursor: pointer; }
+button.linha-retirada:active { background: rgba(241, 230, 210, 0.05); }
+.retirada-desc { min-width: 0; color: var(--texto2); font-size: 14px; overflow-wrap: anywhere; }
+.retirada-desc .retirada-itens { display: block; }
+.retirada-desc small { display: block; font-size: 13px; }
+
+.form-retirada .campo-com-botao { margin-bottom: 16px; }
+.form-retirada .resumo-venda + .botao { margin-top: 4px; }
+.resumo-de { color: var(--texto2); font: 400 15px/1.2 var(--sans); }
+.resumo-linha.destaque.tudo dd { color: var(--verde2); font-size: 18px; }
+
+/* venda com dois botões embaixo (ex.: Receber + Registrar retirada): cabem lado a lado até em 320 px */
+.folha-detalhe .folha-rodape > .botao:not(.largo) { padding: 0 14px; }
+@media (max-width: 359px) {
+    .folha-detalhe .folha-rodape > .botao:not(.largo) .icone { display: none; }
+}
 
 /* ---------- tela Mais ---------- */
 
