@@ -1,16 +1,18 @@
-// Tela de vendas: lista com filtros, detalhes da venda, receber, definir preço, entrega, cancelar, excluir.
+// Tela de vendas: lista com filtros, detalhes da venda, receber, definir preço, retiradas, cancelar, excluir.
 
-import { html, raw, dinheiro, numero, plural, dataBR, dataCurta, dataLocal, nomeDoMes, numeroParaCampo, linkWhatsApp } from "../util.js";
+import { html, raw, esc, dinheiro, numero, plural, dataBR, dataCurta, dataLocal, nomeDoMes, numeroParaCampo, linkWhatsApp, novoId } from "../util.js";
 import { abrirFolha, campo, mostrarErro, avisar, confirmar, estadoVazio, chip, icone } from "../ui.js";
 import { estado, clientesPorId, vendasPorId, vendasVisiveis, estoquePorId } from "../estado.js";
 import {
     itensDaVenda, totalVenda, pagoVenda, saldoVenda, statusVenda, entregaVenda, quantidadeVenda,
     resumoItens, nomeDoCliente, filtrarVendas, contarPorFiltro, mesesDasVendas, validarRecebimento, validarPrecos,
-    mensagemMudasProntas, FILTROS_VENDA
+    mensagemMudasProntas, FILTROS_VENDA,
+    situacaoRetiradas, retiradasDaVenda, quantidadeDaRetirada, valorRetirado, validarRetirada, mensagemRetirada,
+    mudasQueNaoSairam, chaveItem
 } from "../regras.js";
 import {
     receberPagamento, definirPrecos, marcarEntrega, cancelarVenda, reativarVenda,
-    enviarParaLixeira, restaurarDaLixeira
+    enviarParaLixeira, restaurarDaLixeira, registrarRetirada, apagarRetirada, substituirRetirada
 } from "../db.js";
 import { abrirFormVenda } from "./form-venda.js";
 
@@ -42,6 +44,10 @@ export function linhaVenda(v, { mostrarCliente = true } = {}) {
     const entrega = entregaVenda(v);
     const resumo = resumoItens(itensDaVenda(v));
     const nome = nomeDoCliente(v, clientesPorId());
+    // venda que está saindo aos poucos: mostra quanto já foi, com uma barrinha
+    const sit = st !== "cancelada" && entrega === "pendente" ? situacaoRetiradas(v) : null;
+    const saindo = !!sit && sit.retirado > 0;
+    const pct = saindo && sit.total > 0 ? Math.min(100, Math.round((sit.retirado / sit.total) * 100)) : 0;
     return html`
         <li class="linha venda${st === "cancelada" ? " cancelada" : ""}">
             <button type="button" class="linha-corpo" data-acao="venda:abrir" data-id="${v.id}">
@@ -50,8 +56,11 @@ export function linhaVenda(v, { mostrarCliente = true } = {}) {
                 <span class="linha-meta">
                     ${v.data ? html`<span>${dataCurta(v.data)}</span>` : ""}
                     ${st === "parcial" || st === "reservado" ? html`<span class="falta">falta ${dinheiro(saldo)}</span>` : ""}
-                    ${entrega === "pendente" && st !== "cancelada" ? html`<span class="entrega">${icone("caixa", 14)} a entregar${v.retirada ? " em " + dataCurta(v.retirada) : ""}</span>` : ""}
+                    ${sit && !saindo ? html`<span class="entrega">${icone("caixa", 14)} a entregar${v.retirada ? " em " + dataCurta(v.retirada) : ""}</span>` : ""}
                 </span>
+                ${saindo ? html`
+                    <span class="linha-saindo num">${icone("caixa", 14)} ${numero(sit.retirado)} de ${numero(sit.total)} retiradas</span>
+                    <span class="barra-fina" aria-hidden="true"><span style="width:${pct}%"></span></span>` : ""}
             </button>
             <span class="linha-lado">
                 ${chipSituacao(v)}
@@ -151,9 +160,8 @@ function corpoDaVenda(v) {
     const total = totalVenda(v);
     const pago = pagoVenda(v);
     const saldo = saldoVenda(v);
-    const entrega = entregaVenda(v);
-    const cliente = clientesPorId().get(v.clienteId);
-    const zap = cliente ? linkWhatsApp(cliente.telefone, mensagemMudasProntas(cliente, itensDaVenda(v))) : "";
+    const sit = situacaoRetiradas(v);
+    const comRetiradas = retiradasDaVenda(v).length > 0 && sit.retirado > 0;
 
     return html`
         <div class="topo-venda">
@@ -180,46 +188,133 @@ function corpoDaVenda(v) {
             ${total === null || st === "cancelada" ? "" : html`<div class="resumo-linha destaque"><dt>Falta receber</dt><dd class="num">${dinheiro(saldo)}</dd></div>`}
         </dl>
 
-        ${entrega === "pendente" && st !== "cancelada" ? html`
-            <div class="bloco-entrega pendente">
-                <p><strong>A entregar.</strong>${v.retirada ? ` Retirada ou entrega prevista para ${dataBR(v.retirada)}.` : ""}</p>
-                ${acaoDoRodape(v) === "entregar" ? "" : html`<button type="button" class="botao secundario largo" data-acao="venda:entregar" data-id="${v.id}">${icone("caixa", 20)} Marcar como entregue</button>`}
-                ${zap ? html`<a class="botao secundario largo" href="${zap}" target="_blank" rel="noopener">${icone("conversa", 20)} Avisar pelo WhatsApp</a>` : ""}
-            </div>` : ""}
-        ${entrega === "entregue" ? html`
-            <div class="bloco-entrega feita">
-                <p><strong>Entregue</strong>${v.entregueEm ? ` em ${dataBR(dataLocal(new Date(v.entregueEm)))}` : ""}.</p>
-                <button type="button" class="botao texto" data-acao="venda:desfazer-entrega" data-id="${v.id}">Desfazer entrega</button>
-            </div>` : ""}
+        ${blocoRetiradas(v)}
 
         <div class="acoes-lista">
             ${st === "cancelada" ? "" : html`<button type="button" class="botao secundario largo" data-acao="venda:editar" data-id="${v.id}">${icone("editar", 20)} Editar venda</button>`}
         </div>
 
         <div class="zona-cuidado">
-            ${st === "cancelada" ? "" : html`<button type="button" class="botao perigo largo" data-acao="venda:cancelar" data-id="${v.id}">Cancelar venda e devolver as mudas ao estoque</button>`}
+            ${st === "cancelada" ? "" : html`<button type="button" class="botao perigo largo" data-acao="venda:cancelar" data-id="${v.id}">${comRetiradas ? "Cancelar venda e devolver ao estoque o que não saiu" : "Cancelar venda e devolver as mudas ao estoque"}</button>`}
             <button type="button" class="botao perigo largo" data-acao="venda:excluir" data-id="${v.id}">${icone("lixeira", 20)} Excluir do histórico</button>
         </div>`;
 }
 
-// o botão grande de baixo: a próxima coisa que mais provavelmente falta fazer nesta venda
-function acaoDoRodape(v) {
+// Seção "Retiradas": quanto já saiu do viveiro, quanto falta e cada caminhão.
+function blocoRetiradas(v) {
     const st = statusVenda(v);
-    if (st === "cancelada") return "reativar";
-    if (st === "sem_preco") return "definir-preco";
-    if (st === "reservado" || st === "parcial") return "receber";
-    if (entregaVenda(v) === "pendente") return "entregar";
-    return "";
+    const cancelada = st === "cancelada";
+    const entrega = entregaVenda(v);
+    const temRetiradas = retiradasDaVenda(v).length > 0;
+
+    // venda de antes do controle de entrega: dá para começar a controlar
+    if (entrega === "nao_controlada") {
+        return cancelada ? "" : html`
+            <div class="bloco-entrega">
+                <p>Venda de antes do controle de entrega.</p>
+                <button type="button" class="botao texto" data-acao="venda:retirada" data-id="${v.id}">${icone("caixa", 20)} Controlar retiradas</button>
+            </div>`;
+    }
+    // entregue de uma vez, sem retiradas registradas
+    if (entrega === "entregue" && !temRetiradas) {
+        return html`
+            <div class="bloco-entrega feita">
+                <p><strong>Entregue</strong>${v.entregueEm ? ` em ${dataBR(dataLocal(new Date(v.entregueEm)))}` : ""}.</p>
+                ${cancelada ? "" : html`<button type="button" class="botao texto" data-acao="venda:desfazer-entrega" data-id="${v.id}">Desfazer entrega</button>`}
+            </div>`;
+    }
+    if (cancelada && !temRetiradas) return "";
+
+    const sit = situacaoRetiradas(v);
+    const multi = sit.itens.length > 1;
+    const pct = sit.total > 0 ? Math.min(100, Math.round((sit.retirado / sit.total) * 100)) : 0;
+    const ultima = sit.retiradas[0];
+    const cliente = clientesPorId().get(v.clienteId);
+    const zap = !cancelada && cliente
+        ? linkWhatsApp(cliente.telefone, ultima ? mensagemRetirada(cliente, v, ultima) : mensagemMudasProntas(cliente, itensDaVenda(v)))
+        : "";
+    const valor = sit.retirado > 0 && sit.falta > 0 && !cancelada ? valorRetirado(v) : null;
+
+    let situacao;
+    if (cancelada) {
+        situacao = html`<p class="muted">Venda cancelada.${sit.falta > 0 ? ` As ${numero(sit.falta)} que não saíram voltaram para o estoque.` : ""}</p>`;
+    } else if (sit.falta === 0) {
+        situacao = html`<p class="retiradas-tudo">${icone("check", 20)} Tudo retirado${ultima?.data ? ` em ${dataBR(ultima.data)}` : ""}.</p>`;
+    } else {
+        situacao = html`
+            <p class="retiradas-falta num">Faltam ${numero(sit.falta)} para retirar.</p>
+            ${!sit.retirado && v.retirada ? html`<p class="muted">Retirada prevista para ${dataBR(v.retirada)}.</p>` : ""}`;
+    }
+
+    return html`
+        <section class="retiradas" aria-labelledby="retiradas-titulo">
+            <div class="retiradas-topo">
+                <h3 class="subtitulo" id="retiradas-titulo">Retiradas</h3>
+                ${zap ? html`<a class="botao texto" href="${zap}" target="_blank" rel="noopener">${icone("conversa", 20)} ${ultima ? "Enviar resumo" : "Avisar pelo WhatsApp"}</a>` : ""}
+            </div>
+            ${sit.retirado > 0 ? html`
+                <p class="retiradas-numero"><span class="retiradas-grande num">${numero(sit.retirado)}</span> <span class="muted num">de ${numero(sit.total)} mudas retiradas</span></p>
+                <div class="progresso" role="img" aria-label="${pct}% das mudas já foram retiradas"><span style="width:${pct}%"></span></div>` : html`
+                <p class="retiradas-nada">Nenhuma muda retirada ainda.</p>`}
+            ${multi && sit.retirado > 0 ? html`
+                <ul class="retiradas-variedades">
+                    ${sit.itens.map(i => html`<li><span>${i.produto}</span><span class="num">${numero(i.retirado)} de ${numero(i.quantidade)}</span></li>`)}
+                </ul>` : ""}
+            ${situacao}
+            ${valor !== null ? html`<p class="muted num">Já levou o equivalente a ${dinheiro(valor)} e pagou ${dinheiro(pagoVenda(v))}.</p>` : ""}
+            ${sit.excesso > 0 ? html`<p class="aviso-bloco">Foram registradas ${numero(sit.excesso)} mudas a mais do que a venda. Confira as retiradas.</p>` : ""}
+            ${sit.retiradas.length ? html`
+                <ul class="lista-retiradas" aria-label="Retiradas registradas">
+                    ${sit.retiradas.map(r => linhaRetirada(v, r, { multi, cancelada }))}
+                </ul>` : ""}
+        </section>`;
+}
+
+function linhaRetirada(v, r, { multi, cancelada }) {
+    const nomes = new Map(itensDaVenda(v).map(i => [chaveItem(i), i.produto]));
+    const itensTexto = r.itens.map(i => `${numero(i.quantidade)} ${i.produto || nomes.get(chaveItem(i)) || ""}`.trim()).join(", ");
+    const conteudo = html`
+        <span class="hist-data num">${dataCurta(r.data)}</span>
+        <span class="retirada-desc">${multi ? html`<span class="retirada-itens">${itensTexto}</span>` : ""}${r.obs ? (multi ? html`<small>${r.obs}</small>` : r.obs) : ""}</span>
+        <span class="hist-valor num">${numero(quantidadeDaRetirada(r))}</span>`;
+    if (cancelada) return html`<li><div class="linha-retirada">${conteudo}</div></li>`;
+    return html`
+        <li><button type="button" class="linha-retirada" data-acao="venda:corrigir-retirada" data-id="${v.id}" data-retirada="${r.id}">
+            ${conteudo}<span class="sr-only">Corrigir ou apagar esta retirada</span>
+        </button></li>`;
+}
+
+// Os botões de baixo: o que mais provavelmente falta fazer nesta venda (até dois: dinheiro e retirada).
+function acoesDoRodape(v) {
+    const st = statusVenda(v);
+    if (st === "cancelada") return ["reativar"];
+    const acoes = [];
+    if (st === "sem_preco") acoes.push("definir-preco");
+    else if (st === "reservado" || st === "parcial") acoes.push("receber");
+    if (entregaVenda(v) === "pendente") acoes.push("retirada");
+    return acoes;
 }
 
 function rodapeDaVenda(v) {
-    switch (acaoDoRodape(v)) {
-        case "reativar": return html`<button type="button" class="botao principal largo" data-acao="venda:reativar" data-id="${v.id}">Reativar venda</button>`;
-        case "definir-preco": return html`<button type="button" class="botao principal largo" data-acao="venda:definir-preco" data-id="${v.id}">${icone("etiqueta", 20)} Definir preço</button>`;
-        case "receber": return html`<button type="button" class="botao principal largo" data-acao="venda:receber" data-id="${v.id}">${icone("moeda", 20)} Receber pagamento</button>`;
-        case "entregar": return html`<button type="button" class="botao principal largo" data-acao="venda:entregar" data-id="${v.id}">${icone("caixa", 20)} Marcar como entregue</button>`;
-        default: return "";
-    }
+    const acoes = acoesDoRodape(v);
+    const par = acoes.length > 1;
+    return html`${acoes.map(acao => {
+        switch (acao) {
+            case "reativar": return html`<button type="button" class="botao principal largo" data-acao="venda:reativar" data-id="${v.id}">Reativar venda</button>`;
+            case "definir-preco": return par
+                ? html`<button type="button" class="botao secundario" data-acao="venda:definir-preco" data-id="${v.id}">Definir preço</button>`
+                : html`<button type="button" class="botao principal largo" data-acao="venda:definir-preco" data-id="${v.id}">${icone("etiqueta", 20)} Definir preço</button>`;
+            case "receber": return par
+                ? html`<button type="button" class="botao secundario" data-acao="venda:receber" data-id="${v.id}">Receber</button>`
+                : html`<button type="button" class="botao principal largo" data-acao="venda:receber" data-id="${v.id}">${icone("moeda", 20)} Receber pagamento</button>`;
+            case "retirada": {
+                // ao lado de "Definir preço" o ícone não cabe numa tela estreita
+                const comIcone = !acoes.includes("definir-preco");
+                return html`<button type="button" class="botao principal${par ? "" : " largo"}" data-acao="venda:retirada" data-id="${v.id}">${comIcone ? icone("caixa", 20) : ""}Registrar retirada</button>`;
+            }
+            default: return "";
+        }
+    })}`;
 }
 
 let detalhe = null; // { id, folha }
@@ -343,13 +438,183 @@ function salvarPrecos() {
     avisar(`Preço definido: ${dinheiro(r.total)}`);
 }
 
+// ---------- registrar e corrigir retirada (cada caminhão que leva uma parte) ----------
+
+let retirada = null;   // { id (da venda), retiradaId (ao corrigir), folha, tentou }
+
+function abrirRetirada(v, existente = null) {
+    const editando = !!existente;
+    const sit = situacaoRetiradas(v, { ignorarId: existente?.id });
+    const nome = nomeDoCliente(v, clientesPorId());
+    const multi = sit.itens.length > 1;
+    const campos = sit.itens.filter(i => i.falta > 0);
+    if (!campos.length) {
+        avisar("Todas as mudas desta venda já saíram");
+        return;
+    }
+    const daRetirada = new Map((existente?.itens || []).map(i => [chaveItem(i), Number(i.quantidade) || 0]));
+
+    let intro;
+    if (editando) {
+        intro = sit.retirado > 0
+            ? html`Retirada de ${dataBR(existente.data)}. As outras retiradas de <strong>${nome}</strong> somam ${numero(sit.retirado)} de ${numero(sit.total)} mudas.`
+            : html`Retirada de ${dataBR(existente.data)}. <strong>${nome}</strong> comprou ${numero(sit.total)} mudas.`;
+    } else if (multi) {
+        intro = sit.retirado > 0
+            ? html`<strong>${nome}</strong> já retirou ${numero(sit.retirado)} de ${numero(sit.total)} mudas.`
+            : html`<strong>${nome}</strong> comprou ${numero(sit.total)} mudas de ${numero(sit.itens.length)} variedades.`;
+    } else {
+        intro = sit.retirado > 0
+            ? html`<strong>${nome}</strong> comprou ${numero(sit.total)} mudas e já retirou ${numero(sit.retirado)}.`
+            : html`<strong>${nome}</strong> comprou ${numero(sit.total)} mudas.`;
+    }
+
+    const folha = abrirFolha({
+        titulo: editando ? "Corrigir retirada" : "Registrar retirada",
+        corpo: html`
+            <p class="texto-dialogo num">${intro}</p>
+            <form id="form-retirada" class="form-retirada" data-envio="venda:retirada-salvar" novalidate>
+                ${campos.map((i, idx) => html`
+                    <div class="campo-com-botao">
+                        ${campo({
+                            id: `retirada-qtd-${idx}`,
+                            rotulo: multi ? i.produto : "Mudas retiradas agora",
+                            valor: daRetirada.get(chaveItem(i)) ? numero(daRetirada.get(chaveItem(i))) : "",
+                            modo: "numeric",
+                            placeholder: multi ? "" : "Ex.: 4.000",
+                            dica: multi ? `Faltam ${numero(i.falta)} de ${numero(i.quantidade)}` : "",
+                            extra: `autocomplete="off" data-entrada="venda:retirada-ao-vivo" data-chave="${esc(chaveItem(i))}"${idx === 0 ? " data-foco" : ""}`
+                        })}
+                        <button type="button" class="botao secundario" data-acao="venda:levou-tudo" data-alvo="retirada-qtd-${idx}" data-falta="${i.falta}">Levou tudo</button>
+                    </div>`)}
+                ${campo({ id: "retirada-data", rotulo: "Data", tipo: "date", valor: existente?.data || dataLocal() })}
+                ${campo({ id: "retirada-obs", rotulo: "Observação (opcional)", valor: existente?.obs || "", placeholder: "Ex.: placa do caminhão, motorista", extra: 'autocomplete="off" maxlength="120"' })}
+                <dl class="resumo-venda" id="retirada-resumo" aria-live="polite"></dl>
+                ${editando ? html`<button type="button" class="botao perigo largo" data-acao="venda:apagar-retirada">${icone("lixeira", 20)} Apagar esta retirada</button>` : ""}
+            </form>`,
+        rodape: html`<button type="submit" form="form-retirada" class="botao principal largo">${icone("caixa", 20)} ${editando ? "Salvar retirada" : "Registrar retirada"}</button>`,
+        aoFechar: () => { retirada = null; }
+    });
+    retirada = { id: v.id, retiradaId: existente?.id || null, folha, tentou: false };
+    atualizarRetiradaAoVivo();
+}
+
+function lerRetirada() {
+    const v = vendasPorId().get(retirada.id);
+    if (!v) return null;
+    const el = retirada.folha.el;
+    const quantidades = {};
+    el.querySelectorAll("#form-retirada [data-chave]").forEach(campoEl => { quantidades[campoEl.dataset.chave] = campoEl.value; });
+    const existente = retirada.retiradaId ? retiradasDaVenda(v).find(r => r.id === retirada.retiradaId) || null : null;
+    const r = validarRetirada(v, {
+        quantidades,
+        data: el.querySelector("#retirada-data").value,
+        obs: el.querySelector("#retirada-obs").value,
+        editando: retirada.retiradaId ? { id: retirada.retiradaId } : null
+    });
+    return { v, existente, r };
+}
+
+function mostrarErrosRetirada(r) {
+    const el = retirada.folha.el;
+    el.querySelectorAll("#form-retirada [data-chave]").forEach(campoEl => mostrarErro(el, campoEl.id, r.erros.itens[campoEl.dataset.chave] || ""));
+    mostrarErro(el, "retirada-data", r.erros.data);
+}
+
+function atualizarRetiradaAoVivo() {
+    if (!retirada) return;
+    const lido = lerRetirada();
+    if (!lido) return;
+    const { r } = lido;
+    const multi = r.antes.itens.length > 1;
+    retirada.folha.el.querySelector("#retirada-resumo").innerHTML = String(html`
+        ${multi
+            ? html`<div class="resumo-linha"><dt>Nesta retirada</dt><dd class="num">${numero(r.soma)}</dd></div>`
+            : html`<div class="resumo-linha"><dt>${retirada.retiradaId ? "Nas outras retiradas" : "Já retirado"}</dt><dd class="num">${numero(r.antes.retirado)}</dd></div>`}
+        <div class="resumo-linha"><dt>Com esta retirada</dt><dd class="num">${numero(r.depois.retirado)} <span class="resumo-de">de ${numero(r.depois.total)}</span></dd></div>
+        ${r.depois.falta > 0
+            ? html`<div class="resumo-linha destaque"><dt>Ainda vão faltar</dt><dd class="num">${numero(r.depois.falta)}</dd></div>`
+            : html`<div class="resumo-linha destaque tudo"><dt>Depois desta</dt><dd>tudo retirado</dd></div>`}`);
+    if (retirada.tentou) mostrarErrosRetirada(r);
+}
+
+function salvarRetirada() {
+    if (!retirada) return;
+    retirada.tentou = true;
+    const lido = lerRetirada();
+    if (!lido) { retirada.folha.fechar(); return; }
+    const { v, existente, r } = lido;
+    if (v.cancelada || v.removido || (retirada.retiradaId && !existente)) {
+        avisar(retirada.retiradaId && !existente ? "Essa retirada foi apagada em outro aparelho" : "Esta venda não está mais ativa", { tipo: "erro" });
+        retirada.folha.fechar();
+        return;
+    }
+    atualizarRetiradaAoVivo();
+    if (!r.ok) {
+        retirada.folha.el.querySelector('#form-retirada [aria-invalid="true"]')?.focus();
+        return;
+    }
+
+    const vendaId = v.id;
+    const nova = {
+        id: existente ? existente.id : novoId(),
+        data: r.dados.data,
+        itens: r.dados.itens,
+        criadoEm: existente && Number(existente.criadoEm) > 0 ? Number(existente.criadoEm) : Date.now(),
+        ...(r.dados.obs ? { obs: r.dados.obs } : {})
+    };
+    retirada.folha.fechar();
+
+    if (existente) {
+        substituirRetirada(v, existente, nova);
+        avisar("Retirada corrigida", { acao: { rotulo: "Desfazer", aoClicar: () => {
+            const atual = vendasPorId().get(vendaId);
+            if (atual) substituirRetirada(atual, nova, existente);
+        } } });
+        return;
+    }
+    const antes = { entregue: v.entregue, entregueEm: v.entregueEm };
+    registrarRetirada(v, nova);
+    avisar(r.depois.falta === 0 ? "Retirada registrada: tudo retirado" : `Retirada registrada: ${plural(r.soma, "muda", "mudas")}`, {
+        acao: { rotulo: "Desfazer", aoClicar: () => {
+            const atual = vendasPorId().get(vendaId);
+            if (atual) apagarRetirada(atual, nova, { restaurar: antes });
+        } }
+    });
+}
+
+function apagarRetiradaAberta() {
+    if (!retirada?.retiradaId) return;
+    const v = vendasPorId().get(retirada.id);
+    const existente = v ? retiradasDaVenda(v).find(r => r.id === retirada.retiradaId) : null;
+    retirada.folha.fechar();
+    if (!existente) return;
+    const vendaId = v.id;
+    apagarRetirada(v, existente);
+    avisar("Retirada apagada", { acao: { rotulo: "Desfazer", aoClicar: () => {
+        const atual = vendasPorId().get(vendaId);
+        if (atual) registrarRetirada(atual, existente);
+    } } });
+}
+
 // ---------- cancelar, reativar, excluir ----------
 
 async function pedirCancelamento(v) {
     const nome = nomeDoCliente(v, clientesPorId());
+    const sit = situacaoRetiradas(v);
+    let texto;
+    if (retiradasDaVenda(v).length && sit.retirado > 0) {
+        const volta = sit.falta === 0 ? "Todas as mudas já saíram do viveiro, então nada volta para o estoque."
+            : sit.falta === 1 ? "A muda que ainda não saiu volta para o estoque."
+            : `As ${numero(sit.falta)} mudas que ainda não saíram voltam para o estoque.`;
+        const foram = sit.retirado === 1 ? `A muda que ${nome} já retirou não volta.` : `As ${numero(sit.retirado)} que ${nome} já retirou não voltam.`;
+        texto = `${volta} ${foram} A venda sai dos totais; ela continua no histórico, e dá para reativar depois.`;
+    } else {
+        texto = `As ${plural(quantidadeVenda(v), "muda", "mudas")} de ${nome} voltam para o estoque e a venda sai dos totais. Ela continua no histórico, e dá para reativar depois.`;
+    }
     const ok = await confirmar({
         titulo: "Cancelar esta venda?",
-        texto: `As ${plural(quantidadeVenda(v), "muda", "mudas")} de ${nome} voltam para o estoque e a venda sai dos totais. Ela continua no histórico, e dá para reativar depois.`,
+        texto,
         rotuloOk: "Cancelar venda", rotuloCancelar: "Voltar", perigo: true
     });
     if (!ok) return;
@@ -360,7 +625,7 @@ async function pedirCancelamento(v) {
 function reativar(v, mensagem = "Venda reativada") {
     // as mudas saem do estoque de novo: confere se ainda há o suficiente
     const faltas = [];
-    itensDaVenda(v).forEach(i => {
+    mudasQueNaoSairam(v).forEach(i => {
         const p = estoquePorId().get(i.produtoId);
         const disponivel = p && !p.removido ? Number(p.quantidade) || 0 : 0;
         if (disponivel < i.quantidade) faltas.push(`${i.produto} (faltam ${numero(i.quantidade - disponivel)})`);
@@ -404,11 +669,20 @@ export const eventos = {
         "venda:receber": el => { const v = vendaDe(el); if (v) abrirReceber(v); },
         "venda:definir-preco": el => { const v = vendaDe(el); if (v) abrirDefinirPrecos(v); },
         "venda:editar": el => { const v = vendaDe(el); if (v) abrirFormVenda({ venda: v }); },
-        "venda:entregar": el => {
+        "venda:retirada": el => { const v = vendaDe(el); if (v && !v.cancelada) abrirRetirada(v); },
+        "venda:corrigir-retirada": el => {
             const v = vendaDe(el);
-            if (!v) return;
-            marcarEntrega(v, true);
-            avisar("Venda marcada como entregue", { acao: { rotulo: "Desfazer", aoClicar: () => marcarEntrega(v, false) } });
+            const r = v && !v.cancelada ? retiradasDaVenda(v).find(x => x.id === el.dataset.retirada) : null;
+            if (r) abrirRetirada(v, r);
+        },
+        "venda:apagar-retirada": () => apagarRetiradaAberta(),
+        "venda:levou-tudo": el => {
+            if (!retirada) return;
+            const alvo = retirada.folha.el.querySelector("#" + el.dataset.alvo);
+            if (!alvo) return;
+            alvo.value = numero(Number(el.dataset.falta) || 0);
+            mostrarErro(retirada.folha.el, alvo.id, "");
+            atualizarRetiradaAoVivo();
         },
         "venda:desfazer-entrega": el => { const v = vendaDe(el); if (v) { marcarEntrega(v, false); avisar("Entrega desfeita"); } },
         "venda:cancelar": async el => { const v = vendaDe(el); if (v) { await pedirCancelamento(v); } },
@@ -422,13 +696,15 @@ export const eventos = {
     },
     entradas: {
         "vendas:buscar": el => { busca = el.value; limite = POR_PAGINA; desenharLista(); },
-        "venda:precos-ao-vivo": () => atualizarPrecosAoVivo()
+        "venda:precos-ao-vivo": () => atualizarPrecosAoVivo(),
+        "venda:retirada-ao-vivo": () => atualizarRetiradaAoVivo()
     },
     mudancas: {
         "vendas:mes": el => { mes = el.value; assinaturaMeses = ""; limite = POR_PAGINA; desenharFiltros(); desenharLista(); }
     },
     envios: {
         "venda:receber-salvar": salvarRecebimento,
-        "venda:precos-salvar": salvarPrecos
+        "venda:precos-salvar": salvarPrecos,
+        "venda:retirada-salvar": salvarRetirada
     }
 };

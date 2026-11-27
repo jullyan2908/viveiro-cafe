@@ -3,7 +3,7 @@
 import { html, raw, numero, plural, dataCurta, dataLocal, numeroParaCampo, paraInteiro, contem } from "../util.js";
 import { abrirFolha, campo, mostrarErro, avisar, confirmar, estadoVazio, chip, icone } from "../ui.js";
 import { estado, estoqueAtivo, estoquePorId, ajustesDe, vendasVisiveis } from "../estado.js";
-import { minimoDe, situacaoEstoque, nomeDuplicado, calcularAjuste, itensDaVenda } from "../regras.js";
+import { minimoDe, situacaoEstoque, nomeDuplicado, calcularAjuste, itensDaVenda, aRetirarPorProduto } from "../regras.js";
 import { criarVariedade, editarVariedade, ajustarEstoque, enviarParaLixeira, restaurarDaLixeira } from "../db.js";
 import { MINIMO_PADRAO } from "../config.js";
 
@@ -118,6 +118,8 @@ function corpoDaVariedade(e) {
     const sit = situacaoEstoque(e);
     const todos = ajustesDe(e.id);
     const mostrados = detalhe?.verTudo ? todos : todos.slice(0, LIMITE_HISTORICO);
+    // mudas já vendidas (fora do estoque) que ainda estão fisicamente no viveiro
+    const reservadas = aRetirarPorProduto(estado.vendas).get(e.id) || 0;
 
     return html`
         <div class="resumo-estoque">
@@ -125,6 +127,7 @@ function corpoDaVariedade(e) {
             <p class="muted">${Math.abs(q) === 1 ? "muda" : "mudas"} em estoque</p>
             ${barraDeEstoque(e, Math.max(q, minimoDe(e)) * 1.25)}
             <p class="linha-meta">${chipEstoque(e)}<span>Aviso no Painel abaixo de ${numero(minimoDe(e))}</span></p>
+            ${reservadas > 0 ? html`<p class="muted num aguardando">Além delas, ${numero(reservadas)} ${reservadas === 1 ? "muda vendida ainda está" : "mudas vendidas ainda estão"} no viveiro, esperando retirada.</p>` : ""}
             ${sit === "negativo" ? html`<p class="aviso-bloco">O estoque ficou negativo, provavelmente porque duas vendas usaram as mesmas mudas. Conte as mudas e corrija em Ajustar estoque.</p>` : ""}
         </div>
 
@@ -253,6 +256,7 @@ const MOTIVO_EXEMPLO = {
 function abrirAjuste(id) {
     const e = estoquePorId().get(id);
     if (!e || e.removido) return;
+    const reservadas = aRetirarPorProduto(estado.vendas).get(e.id) || 0;
     const folha = abrirFolha({
         titulo: "Ajustar estoque",
         corpo: html`
@@ -272,7 +276,11 @@ function abrirAjuste(id) {
                     ${campo({ id: "ajuste-quantidade", rotulo: "Quantidade", modo: "numeric", placeholder: "Ex.: 250", extra: 'autocomplete="off" data-entrada="estoque:ajuste-ao-vivo" data-foco' })}
                 </div>
                 <div id="ajuste-grupo-contagem" hidden>
-                    ${campo({ id: "ajuste-contagem", rotulo: "Contagem atual", valor: numeroParaCampo(Number(e.quantidade) || 0), modo: "numeric", placeholder: "Quantas mudas há agora?", extra: 'autocomplete="off" data-entrada="estoque:ajuste-ao-vivo"' })}
+                    ${campo({
+                        id: "ajuste-contagem", rotulo: "Contagem atual", valor: numeroParaCampo(Number(e.quantidade) || 0), modo: "numeric",
+                        placeholder: "Quantas mudas há agora?", extra: 'autocomplete="off" data-entrada="estoque:ajuste-ao-vivo"',
+                        dica: reservadas > 0 ? `Conte só as mudas livres para vender. Não conte as ${numero(reservadas)} já vendidas que esperam retirada.` : ""
+                    })}
                 </div>
                 ${campo({ id: "ajuste-motivo", rotulo: "Motivo (opcional)", placeholder: MOTIVO_EXEMPLO.entrada, extra: 'autocomplete="off" maxlength="160"' })}
                 ${campo({ id: "ajuste-data", rotulo: "Data", tipo: "date", valor: dataLocal() })}

@@ -3,7 +3,7 @@
 import { html, raw, dinheiro, numero, plural, dataLocal, numeroParaCampo, precoParaCampo, contem } from "../util.js";
 import { abrirFolha, campo, mostrarErro, avisar, estadoVazio, icone } from "../ui.js";
 import { estado, clientesAtivos, clientesPorId, estoqueAtivo, estoquePorId } from "../estado.js";
-import { validarVenda, itensDaVenda, pagoVenda } from "../regras.js";
+import { validarVenda, itensDaVenda, pagoVenda, retiradasDaVenda, entregaVenda, situacaoRetiradas, chaveItem } from "../regras.js";
 import { registrarVenda, editarVenda } from "../db.js";
 import { abrirFormCliente } from "./form-cliente.js";
 
@@ -42,7 +42,7 @@ export function abrirFormVenda({ venda = null, clienteId = "", clienteNome = "" 
         entrada: editando ? numeroParaCampo(pagoVenda(venda), 2) : "",
         data: venda?.data || dataLocal(),
         retirada: venda?.retirada || "",
-        jaEntregue: editando ? venda.entregue === true : lembrarEntrega(),
+        jaEntregue: editando ? entregaVenda(venda) === "entregue" : lembrarEntrega(),
         tentou: false,
         folha: null
     };
@@ -137,7 +137,7 @@ function corpoDoFormulario() {
 
             <div class="grupo-form">
                 ${campo({ id: "venda-data", rotulo: "Data da venda", tipo: "date", valor: form.data, extra: 'data-mudanca="venda:campo" data-parte="data"' })}
-                ${form.editando && form.venda.entregue === true ? "" : html`
+                ${form.editando && entregaVenda(form.venda) === "entregue" ? "" : html`
                     ${form.editando ? "" : html`
                         <label class="marcar">
                             <input type="checkbox" id="venda-ja-entregue" data-mudanca="venda:entrega" ${raw(form.jaEntregue ? "checked" : "")}>
@@ -177,7 +177,8 @@ function validar() {
         retirada: form.jaEntregue ? "" : form.retirada,
         estoque: estoqueAtivo(),
         clientes: clientesAtivos().concat(form.clienteNomeNovo ? [{ id: form.clienteId, nome: form.clienteNomeNovo }] : []),
-        itensAntigos: form.venda ? itensDaVenda(form.venda) : []
+        itensAntigos: form.venda ? itensDaVenda(form.venda) : [],
+        retiradas: form.venda ? retiradasDaVenda(form.venda) : []
     });
 }
 
@@ -200,7 +201,11 @@ function atualizarResumo() {
         if (!info) return;
         if (!p) { info.textContent = ""; return; }
         const devolvidas = form.venda ? (itensDaVenda(form.venda).find(i => i.produtoId === p.id)?.quantidade || 0) : 0;
-        info.textContent = `Em estoque: ${plural((Number(p.quantidade) || 0) + devolvidas, "muda", "mudas")}`;
+        // ao editar uma venda que já está saindo, lembra quanto desta variedade já foi embora
+        const saiu = form.venda && retiradasDaVenda(form.venda).length
+            ? (situacaoRetiradas(form.venda).itens.find(i => chaveItem(i) === chaveItem({ produtoId: p.id, produto: p.nome }))?.retirado || 0)
+            : 0;
+        info.textContent = `Em estoque: ${plural((Number(p.quantidade) || 0) + devolvidas, "muda", "mudas")}${saiu ? `. Já saíram ${numero(saiu)} desta venda.` : ""}`;
     });
 
     if (form.tentou) mostrarErros(r);

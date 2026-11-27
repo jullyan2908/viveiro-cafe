@@ -3,7 +3,7 @@
 import { html, numero, plural, dinheiro, urlSegura, contem, soDigitos, linkWhatsApp, linkTel, telefoneParaExibir } from "../util.js";
 import { abrirFolha, avisar, confirmar, estadoVazio, icone } from "../ui.js";
 import { estado, clientesAtivos, clientesPorId, vendasVisiveis } from "../estado.js";
-import { devedores, extratoCliente, vendaAtiva, mensagemCobranca, mensagemOla } from "../regras.js";
+import { devedores, extratoCliente, vendaAtiva, entregaVenda, mensagemCobranca, mensagemOla } from "../regras.js";
 import { enviarParaLixeira, restaurarDaLixeira, anexarContrato, removerLinkDoContrato } from "../db.js";
 import { ehPdf } from "../arquivos.js";
 import { CLOUDINARY } from "../config.js";
@@ -266,7 +266,7 @@ async function pedirExclusao(c) {
         partes.push(`${vendas.length === 1 ? "Uma venda deste cliente continua" : `${numero(vendas.length)} vendas deste cliente continuam`} no histórico.`);
     }
     if (ext.deve > 0) partes.push(`Atenção: ele ainda deve ${dinheiro(ext.deve)} e a dívida continua em Quem me deve.`);
-    if (ativas.some(v => v.entregue === false)) partes.push("Há mudas dele ainda a entregar.");
+    if (ativas.some(v => entregaVenda(v) === "pendente")) partes.push("Há mudas dele ainda a entregar.");
     partes.push("Fica 30 dias na lixeira, em Mais.");
     const ok = await confirmar({
         titulo: `Excluir ${c.nome}?`,
