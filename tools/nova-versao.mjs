@@ -80,6 +80,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         console.error('Use o formato 1.2.3 para o número da versão. Exemplo: node tools/nova-versao.mjs 2.1.0');
         process.exit(1);
     }
+    if (versaoPedida) {
+        // o package.json leva o mesmo número (o teste confere que os dois batem)
+        const caminhoPacote = join(RAIZ, "package.json");
+        const pacote = JSON.parse(readFileSync(caminhoPacote, "utf8"));
+        pacote.version = versaoPedida;
+        writeFileSync(caminhoPacote, JSON.stringify(pacote, null, 2) + "\n");
+    }
     const r = gerar({ versao: versaoPedida });
     console.log(`js/versao.js atualizado: versão ${r.versao}, resumo ${r.resumo}, ${r.arquivos.length} arquivos.`);
 }
