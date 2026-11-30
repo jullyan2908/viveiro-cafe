@@ -504,7 +504,7 @@ ul.atencao li + li { border-top: 1px solid var(--linha); }
 .contrato-nome { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; overflow-wrap: anywhere; }
 .contrato-nome .icone { color: var(--texto2); }
 
-.topo-venda { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.topo-venda { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
 
 .itens { width: 100%; border-collapse: collapse; }
 .itens th { padding: 0 0 6px; border-bottom: 1px solid var(--linha-forte); color: var(--texto2); font-size: 13px; font-weight: 600; text-align: left; }
@@ -571,10 +571,81 @@ button.linha-retirada:active { background: rgba(241, 230, 210, 0.05); }
 .resumo-de { color: var(--texto2); font: 400 15px/1.2 var(--sans); }
 .resumo-linha.destaque.tudo dd { color: var(--verde2); font-size: 18px; }
 
-/* venda com dois botões embaixo (ex.: Receber + Registrar retirada): cabem lado a lado até em 320 px */
-.folha-detalhe .folha-rodape > .botao:not(.largo) { padding: 0 14px; }
+/* ---------- comprovante de venda: a prévia no app (papel branco) e a impressão ---------- */
+
+.topo-venda .topo-comprovante { margin: -11px -12px -11px auto; }
+.comp-aviso { margin-bottom: 10px; font-size: 14px; }
+.comprovante { padding: 16px; border-radius: 8px; background: #FFFFFF; color: #1E1206; font-size: 13px; line-height: 1.45; }
+.comprovante p, .comprovante h3, .comprovante dl, .comprovante dd { margin: 0; }
+.comp-topo { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding-bottom: 8px; border-bottom: 2px solid #3F5F22; }
+.comp-nome { font: 700 18px/1.2 var(--serifa); }
+.comp-linhas { color: #5C4F3F; font-size: 12px; }
+.comp-titulo { margin-left: auto; text-align: right; }
+.comp-titulo h3 { color: #3F5F22; font: 700 16px/1.25 var(--serifa); }
+.comp-numero { font-weight: 600; }
+.comp-partes { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-top: 10px; }
+.comp-rotulo { color: #5C4F3F; font-size: 12px; font-weight: 600; }
+.comp-cliente { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.comp-venda { display: grid; grid-template-columns: auto auto; gap: 2px 10px; align-content: start; font-size: 12px; }
+.comp-venda div { display: contents; }
+.comp-venda dt { color: #5C4F3F; }
+.comp-venda dd { font-weight: 600; }
+.comp-itens { width: 100%; margin-top: 12px; border-collapse: collapse; }
+.comp-itens caption { padding-bottom: 4px; color: #5C4F3F; font-size: 12px; font-weight: 600; text-align: left; }
+.comp-itens th { padding: 4px 0; border-bottom: 1px solid #1E1206; font-size: 12px; text-align: left; }
+.comp-itens td { padding: 6px 0; border-bottom: 1px solid #BFB4A3; vertical-align: top; }
+.comp-itens .direita { padding-left: 10px; text-align: right; white-space: nowrap; }
+.comp-preco { display: block; color: #5C4F3F; font-size: 12px; }
+.comprovante .comp-col-preco { display: none; }
+.comp-total { display: flex; justify-content: flex-end; align-items: baseline; gap: 12px; margin-top: 8px; font-weight: 600; }
+.comp-total strong { font: 700 16px/1.2 var(--serifa); }
+.comp-baixo { display: grid; gap: 12px; margin-top: 12px; }
+.comp-pagamento dl { display: grid; gap: 2px; margin-top: 2px; }
+.comp-pagamento dl div { display: flex; justify-content: space-between; gap: 12px; }
+.comp-falta dt { font-weight: 600; }
+.comp-falta dd { font: 700 16px/1.2 var(--serifa); }
+.comp-pix { margin-top: 4px; font-size: 12px; overflow-wrap: anywhere; }
+.comp-retiradas table { width: 100%; margin-top: 2px; border-collapse: collapse; font-size: 12px; }
+.comp-retiradas th { padding: 3px 0; border-bottom: 1px solid #1E1206; text-align: left; }
+.comp-retiradas td { padding: 4px 0; border-bottom: 1px solid #BFB4A3; vertical-align: top; }
+.comp-retiradas td + td, .comp-retiradas th + th { padding-left: 8px; }
+.comp-retiradas .direita { text-align: right; white-space: nowrap; }
+.comp-resumo { margin-top: 6px; font-weight: 600; }
+.comp-assinaturas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 28px; color: #5C4F3F; font-size: 12px; }
+.comp-assinaturas > div { padding-top: 6px; border-top: 1px solid #1E1206; }
+.comp-assina-nome { color: #1E1206; font-weight: 600; overflow-wrap: anywhere; }
+.comp-rodape { margin-top: 14px; padding-top: 8px; border-top: 1px solid #BFB4A3; color: #5C4F3F; font-size: 12px; }
+.comp-rodape strong { color: #1E1206; }
+
+#impressao { display: none; }
+@media print {
+    @page { size: A4; margin: 14mm 16mm; }
+    :root { color-scheme: light; }
+    html, body.imprimindo { height: auto !important; overflow: visible !important; background: #FFFFFF !important; }
+    body.imprimindo > :not(#impressao) { display: none !important; }
+    body.imprimindo #impressao { display: block; }
+    #impressao .comprovante { padding: 0; border-radius: 0; font-size: 11pt; }
+    #impressao .comp-nome { font-size: 20pt; }
+    #impressao .comp-titulo h3 { font-size: 17pt; }
+    #impressao .comp-linhas, #impressao .comp-rotulo, #impressao .comp-venda,
+    #impressao .comp-itens th, #impressao .comp-retiradas table { font-size: 9.5pt; }
+    #impressao .comprovante .comp-col-preco { display: table-cell; }
+    #impressao .comp-preco { display: none; }
+    #impressao .comp-baixo { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 20px; }
+    #impressao .comp-assinaturas { margin-top: 64px; font-size: 9.5pt; break-inside: avoid; }
+    #impressao .comp-rodape { font-size: 9pt; break-inside: avoid; }
+}
+
+/* dois botões embaixo (Receber + Registrar retirada, Imprimir + Enviar PDF): cabem lado a lado até em 320 px */
+.folha-detalhe .folha-rodape > .botao:not(.largo),
+.folha-comprovante .folha-rodape > .botao { padding: 0 14px; }
 @media (max-width: 359px) {
-    .folha-detalhe .folha-rodape > .botao:not(.largo) .icone { display: none; }
+    .folha-detalhe .folha-rodape > .botao:not(.largo) .icone,
+    .folha-comprovante .folha-rodape > .botao .icone { display: none; }
+}
+/* "Comprovante" na mesma linha da situação e da data em celulares de 360 px */
+@media (max-width: 389px) {
+    .topo-venda .topo-comprovante .icone { display: none; }
 }
 
 /* ---------- tela Mais ---------- */
@@ -681,7 +752,7 @@ body.com-folha #avisos { top: calc(var(--seguro-topo) + 12px); bottom: auto; }
     .folha-fundo { align-items: center; padding: 24px; }
     .folha { max-height: 86vh; border-radius: var(--raio-folha); animation: surgir 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
     .folha-rodape { padding-bottom: 12px; }
-    .folha.folha-venda, .folha.folha-detalhe { max-width: 560px; }
+    .folha.folha-venda, .folha.folha-detalhe, .folha.folha-comprovante { max-width: 560px; }
     .folha.folha-seletor { height: auto; min-height: 420px; max-height: 80vh; }
 }
 
