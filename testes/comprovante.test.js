@@ -126,12 +126,14 @@ test("comprovante: pago, sem preço, entregue de uma vez, venda antiga, duas var
     assert.equal(nomeArquivoComprovante("Sítio São José & Filhos", "2026-01-02"), "comprovante-sitio-sao-jose-filhos-2026-01-02.pdf");
 });
 
-test("o HTML do comprovante escapa o que foi digitado e diz que não é nota fiscal", () => {
+test("o HTML do comprovante escapa o que foi digitado e fecha com o rodapé", () => {
     const d = montarComprovante({ venda: pedido(), cliente: { ...cliente, nome: '<img src=x onerror="alert(1)">' }, viveiro, agora });
     const h = String(htmlComprovante(d));
     assert.ok(!h.includes("<img"), "nome do cliente vai escapado");
     assert.ok(h.includes("&lt;img"));
-    assert.ok(h.includes("Este comprovante não é nota fiscal"));
+    assert.ok(h.includes("<strong>Comprovante de venda</strong>"), "rodapé diz Comprovante de venda");
+    assert.ok(h.includes("Gerado pelo app Viveiro Café em 30/11/2026, às 12:45."));
+    assert.ok(!h.includes("nota fiscal"), "o rodapé não fala em nota fiscal");
     assert.ok(h.includes("Para pagar o restante: PIX viveiro@exemplo.com"));
     assert.ok(h.includes("Já saíram 13.000 de 25.000 mudas; faltam 12.000."));
 });
@@ -146,9 +148,10 @@ test("o PDF sai em A4, com os dados certos, e vira a página quando há muitas r
     assert.deepEqual([largura, altura], [595, 842]);
     const texto = bytes.toString("latin1");
     for (const trecho of ["Viveiro Boa Muda", "Comprovante de venda", "Fazenda Santa Rita", "27.500,00", "17.500,00", "Caminh\xe3o do Z\xe9",
-        "viveiro@exemplo.com", "Este comprovante n\xe3o \xe9 nota fiscal"]) {
+        "viveiro@exemplo.com", "Gerado pelo app Viveiro Caf\xe9 em"]) {
         assert.ok(texto.includes(trecho), `falta no PDF: ${trecho}`);
     }
+    assert.ok(!texto.includes("nota fiscal"), "o PDF não fala em nota fiscal");
     const muitas = pedido({
         retiradas: Array.from({ length: 40 }, (_, i) => ({ id: "x" + i, data: "2026-10-2" + (i % 9), itens: [catuai(100)], obs: i % 2 ? "" : "Caminhão do Zé, placa QRT-2C45", criadoEm: i }))
     });
