@@ -274,3 +274,48 @@ export function debounce(fn, ms = 200) {
     f.cancelar = () => clearTimeout(t);
     return f;
 }
+
+// ---------- CPF e CNPJ ----------
+// Desde julho de 2026 o CNPJ pode ter letras nas 12 primeiras posições. O dígito verificador
+// continua no módulo 11, com cada caractere valendo o código ASCII menos 48 (0–9 → 0–9, A–Z → 17–42).
+
+export function limparDocumento(texto) {
+    return String(texto ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+}
+
+function digitoMod11(corpo, pesos) {
+    const soma = [...corpo].reduce((s, c, i) => s + (c.charCodeAt(0) - 48) * pesos[i], 0);
+    const resto = soma % 11;
+    return resto < 2 ? 0 : 11 - resto;
+}
+
+export function cpfValido(texto) {
+    const d = limparDocumento(texto);
+    if (!/^\d{11}$/.test(d) || /^(\d)\1{10}$/.test(d)) return false;
+    return digitoMod11(d.slice(0, 9), [10, 9, 8, 7, 6, 5, 4, 3, 2]) === Number(d[9])
+        && digitoMod11(d.slice(0, 10), [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]) === Number(d[10]);
+}
+
+export function cnpjValido(texto) {
+    const d = limparDocumento(texto);
+    if (!/^[0-9A-Z]{12}\d{2}$/.test(d) || /^(.)\1{13}$/.test(d)) return false;
+    return digitoMod11(d.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]) === Number(d[12])
+        && digitoMod11(d.slice(0, 13), [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]) === Number(d[13]);
+}
+
+// "" se está vazio ou certo; senão, o que dizer para a pessoa
+export function erroDocumento(texto) {
+    const d = limparDocumento(texto);
+    if (!d) return "";
+    if (d.length === 11) return cpfValido(d) ? "" : "Esse CPF não confere. Confira os números.";
+    if (d.length === 14) return cnpjValido(d) ? "" : "Esse CNPJ não confere. Confira os números e as letras.";
+    return "O CPF tem 11 números e o CNPJ tem 14 caracteres.";
+}
+
+// 000.000.000-00 ou 00.000.000/0000-00 (com letras, se o CNPJ tiver)
+export function formatarDocumento(texto) {
+    const d = limparDocumento(texto);
+    if (d.length === 11) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+    if (d.length === 14) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
+    return String(texto ?? "").trim();
+}

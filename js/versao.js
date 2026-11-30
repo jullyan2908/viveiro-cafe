@@ -1,7 +1,7 @@
 // Gerado por tools/nova-versao.mjs — não edite à mão.
 // Rode "npm run versao" depois de mudar qualquer arquivo do app.
-self.VERSAO_APP = "2.1.0";
-self.VERSAO_ARQUIVOS = "fdb6ae2ca0";
+self.VERSAO_APP = "2.2.0";
+self.VERSAO_ARQUIVOS = "71e91c3f52";
 self.ARQUIVOS_APP = [
     "./",
     "css/estilo.css",
@@ -15,6 +15,7 @@ self.ARQUIVOS_APP = [
     "js/arquivos.js",
     "js/auth.js",
     "js/backup.js",
+    "js/comprovante.js",
     "js/config.js",
     "js/db.js",
     "js/estado.js",
@@ -23,6 +24,7 @@ self.ARQUIVOS_APP = [
     "js/principal.js",
     "js/regras.js",
     "js/telas/clientes.js",
+    "js/telas/comprovante.js",
     "js/telas/estoque.js",
     "js/telas/form-cliente.js",
     "js/telas/form-venda.js",
@@ -36,5 +38,6 @@ self.ARQUIVOS_APP = [
     "vendor/firebase-app-compat.js",
     "vendor/firebase-auth-compat.js",
     "vendor/firebase-firestore-compat.js",
+    "vendor/jspdf.umd.min.js",
     "vendor/xlsx.bundle.js"
 ];

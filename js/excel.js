@@ -61,9 +61,9 @@ export function montarPlanilha(XLSX, { clientes = [], estoque = [], vendas = [] 
     const ativas = ordenarVendas(vendas.filter(vendaAtiva)).reverse(); // da mais antiga para a mais nova
 
     XLSX.utils.book_append_sheet(wb, aba(XLSX,
-        ["Nome", "Telefone", "Cidade", "Deve", "Contrato"],
-        clientesAtivos.map(c => [texto(c.nome), texto(c.telefone), texto(c.cidade), moeda(deveDe.get(c.id) || 0), texto(c.contratoUrl || "")]),
-        [30, 18, 22, 14, 40]), "Clientes");
+        ["Nome", "CPF/CNPJ", "Telefone", "Cidade", "Deve", "Contrato"],
+        clientesAtivos.map(c => [texto(c.nome), texto(c.documento || ""), texto(c.telefone), texto(c.cidade), moeda(deveDe.get(c.id) || 0), texto(c.contratoUrl || "")]),
+        [30, 20, 18, 22, 14, 40]), "Clientes");
 
     XLSX.utils.book_append_sheet(wb, aba(XLSX,
         ["Variedade", "Quantidade", "Mínimo", "Situação"],

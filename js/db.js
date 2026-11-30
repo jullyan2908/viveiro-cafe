@@ -161,11 +161,11 @@ const agoraMs = () => Date.now();
 
 // ----- clientes -----
 
-export function salvarCliente({ id, nome, telefone, cidade }) {
+export function salvarCliente({ id, nome, telefone, cidade, documento: doc = "" }) {
     const lote = firestore.batch();
     const r = id ? documento("clientes", id) : colecao("clientes").doc();
-    if (id) lote.update(r, { nome, telefone, cidade });
-    else lote.set(r, { nome, telefone, cidade, criadoEm: agoraMs() });
+    if (id) lote.update(r, { nome, telefone, cidade, documento: doc });
+    else lote.set(r, { nome, telefone, cidade, documento: doc, criadoEm: agoraMs() });
     enviar(lote);
     return r.id;
 }
@@ -383,6 +383,14 @@ export function limparLixeiraVencida(agora = agoraMs()) {
 }
 export const reiniciarLimpezaDaLixeira = () => { lixeiraLimpa = false; };
 
+// ----- dados do viveiro (cabeçalho do comprovante de venda), dentro do meta/app -----
+
+export function salvarDadosViveiro(dados) {
+    const lote = firestore.batch();
+    lote.set(docMeta(), { viveiro: dados }, { merge: true });
+    enviar(lote);
+}
+
 // ----- backup feito -----
 
 export function registrarBackupFeito() {
@@ -481,6 +489,8 @@ export async function restaurarBackup(norm, aoProgresso) {
         const existentes = await idsNoServidor(nome);
         existentes.filter(id => !novos[nome].has(id)).forEach(id => operacoes.push({ tipo: "apagar", ref: documento(nome, id) }));
     }
+    // dados do viveiro do backup (cabeçalho do comprovante), sem mexer no resto do meta/app
+    if (norm.viveiro) operacoes.push({ tipo: "gravar", ref: docMeta(), dados: { viveiro: norm.viveiro }, opcoes: { merge: true } });
     await executarOperacoes(operacoes, aoProgresso);
 }
 

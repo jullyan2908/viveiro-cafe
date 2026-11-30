@@ -5,6 +5,7 @@
 // ======================================
 
 import { novoId, idValido, urlSegura, ehDataISO, arred, dataLocal, plural } from "./util.js";
+import { normalizarViveiro } from "./comprovante.js";
 
 export const VERSAO_BACKUP = 2;
 
@@ -21,11 +22,13 @@ function limpar(item) {
     return out;
 }
 
-export function montarBackup({ clientes = [], estoque = [], vendas = [], ajustes = [] }, agora = new Date()) {
+export function montarBackup({ clientes = [], estoque = [], vendas = [], ajustes = [], viveiro = null }, agora = new Date()) {
+    const dadosViveiro = normalizarViveiro(viveiro);
     return {
         app: "viveiro-cafe",
         versao: VERSAO_BACKUP,
         geradoEm: agora.toISOString(),
+        ...(dadosViveiro.nome ? { viveiro: dadosViveiro } : {}),
         clientes: clientes.map(limpar),
         estoque: estoque.map(limpar),
         vendas: vendas.map(limpar),
@@ -142,6 +145,8 @@ export function normalizarBackup(entrada, { agora = Date.now(), renovarLixeira =
             cidade: corta(c.cidade, 120),
             criadoEm: criadoEmDe(c, id, i, legado)
         };
+        const doc = corta(c.documento, 20);
+        if (doc) out.documento = doc;
         const url = urlSegura(c.contratoUrl);
         if (url) {
             out.contratoUrl = url;
@@ -258,9 +263,11 @@ export function normalizarBackup(entrada, { agora = Date.now(), renovarLixeira =
         });
     });
 
+    const viveiro = normalizarViveiro(entrada.viveiro);
     return {
         ok: true,
         versao,
+        ...(viveiro.nome ? { viveiro } : {}),
         clientes, estoque, vendas, ajustes,
         descartados,
         avisos,
