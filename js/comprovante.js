@@ -215,7 +215,7 @@ export function htmlComprovante(d) {
             </div>
 
             <footer class="comp-rodape">
-                <p><strong>Este comprovante não é nota fiscal</strong> e não tem valor fiscal. A nota fiscal da venda é emitida à parte, no sistema oficial.</p>
+                <p><strong>Comprovante de venda</strong></p>
                 <p class="num">Gerado pelo app Viveiro Café em ${d.emitido.data}, às ${d.emitido.hora}.</p>
             </footer>
         </article>`;
@@ -457,10 +457,9 @@ export function desenharPdf(JsPDF, d, { compactar = true } = {}) {
 
     traco(M, yRodape, DIR);
     fonte("bold", 9, COR.tinta);
-    escrever("Este comprovante não é nota fiscal e não tem valor fiscal.", M, yRodape + 14);
+    escrever("Comprovante de venda", M, yRodape + 14);
     fonte("normal", 9, COR.cinza);
-    quebrar(`A nota fiscal da venda é emitida à parte, no sistema oficial. Gerado pelo app Viveiro Café em ${d.emitido.data}, às ${d.emitido.hora}.`, UTIL)
-        .forEach((l, i) => escrever(l, M, yRodape + 27 + i * 12));
+    escrever(`Gerado pelo app Viveiro Café em ${d.emitido.data}, às ${d.emitido.hora}.`, M, yRodape + 27);
 
     const paginas = doc.getNumberOfPages();
     if (paginas > 1) {

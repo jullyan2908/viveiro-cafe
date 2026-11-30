@@ -1,7 +1,7 @@
 // Gerado por tools/nova-versao.mjs — não edite à mão.
 // Rode "npm run versao" depois de mudar qualquer arquivo do app.
-self.VERSAO_APP = "2.2.0";
-self.VERSAO_ARQUIVOS = "71e91c3f52";
+self.VERSAO_APP = "2.2.1";
+self.VERSAO_ARQUIVOS = "87f387ae35";
 self.ARQUIVOS_APP = [
     "./",
     "css/estilo.css",
