@@ -1,4 +1,4 @@
-# Viveiro Café — versão 2.2
+# Viveiro Café — versão 2.2.1
 
 App de estoque, clientes e vendas das mudas de café. Funciona no celular e no computador, instala como aplicativo e continua funcionando sem internet.
 
@@ -9,19 +9,19 @@ Um comprovante para cada venda, para mandar ao cliente pelo WhatsApp ou imprimir
 - **Na venda,** toque em **Comprovante** (no alto, ao lado da data). Aparece o comprovante do jeito que o cliente vai receber.
 - **Enviar PDF** abre o compartilhar do celular (WhatsApp, e-mail…). No computador, o PDF é baixado. O nome do arquivo leva o cliente e a data, por exemplo `comprovante-fazenda-santa-rita-2026-10-20.pdf`.
 - **Imprimir** sai em uma folha A4, só com o comprovante.
-- **O que vai no comprovante:** os dados do viveiro, o número da venda (Nº V9…), o cliente, a data, as mudas com o preço de cada uma, o total, quanto já foi pago e quanto falta, a chave PIX (só quando falta pagar), as retiradas com o que ainda falta sair e espaço para as duas assinaturas.
+- **O que vai no comprovante:** os dados do viveiro, o número da venda (Nº V9…), o cliente, a data, as mudas com o preço de cada uma, o total, quanto já foi pago e quanto falta, a chave PIX (só quando falta pagar), as retiradas com o que ainda falta sair, espaço para as duas assinaturas e, no rodapé, "Comprovante de venda" com o dia e a hora em que foi gerado.
 - **Dados do viveiro:** o app pede na primeira vez que você abre um comprovante. Só o nome é obrigatório; CPF ou CNPJ, inscrição estadual de produtor, RENASEM, endereço, telefone e PIX são opcionais. Para mudar depois: **Mais → Comprovante de venda → Dados do viveiro**.
 - **CPF ou CNPJ do cliente:** campo novo e opcional em **Editar cliente**. Sai no comprovante e na planilha. O app confere os dígitos e já aceita o CNPJ novo, com letras.
 - **Acompanha a venda:** se um pagamento ou uma retirada for lançado em outro aparelho com o comprovante aberto, ele se atualiza sozinho.
 - **Backup e Excel:** o backup guarda os dados do viveiro e o CPF/CNPJ dos clientes; a aba Clientes da planilha ganhou a coluna CPF/CNPJ.
-- **Não é nota fiscal.** O comprovante diz isso no rodapé. A nota fiscal da venda continua sendo emitida à parte, no sistema oficial.
+- **Não é nota fiscal.** A nota fiscal da venda continua sendo emitida à parte, no sistema oficial.
 
-### Como atualizar (quem já usa a 2.0 ou a 2.1)
+### Como atualizar (quem já usa a 2.0, a 2.1 ou a 2.2)
 
-O pacote da 2.2 traz só os arquivos que mudaram desde a 2.0, inclusive os da 2.1, nas mesmas pastas. Serve tanto para quem está na 2.0 quanto para quem já está na 2.1. O seu `js/config.js` (dados do Firebase) não vem nele e fica como está.
+O pacote da 2.2.1 traz só os arquivos que mudaram desde a 2.0, inclusive os da 2.1 e da 2.2, nas mesmas pastas. Serve para quem está em qualquer uma delas. O seu `js/config.js` (dados do Firebase) não vem nele e fica como está.
 
 1. Suba os arquivos do pacote por cima dos atuais, no mesmo lugar onde o app está publicado, mantendo as pastas (`js/`, `js/telas/`, `css/`, `vendor/`, `testes/`…). No GitHub: Add file → Upload files, arraste o conteúdo da pasta e confirme em Commit changes.
-2. Abra o app em cada aparelho e toque em **Atualizar** quando aparecer "Nova versão disponível". Se não aparecer, feche o app por completo (tire da lista de apps abertos) e abra de novo; às vezes é preciso repetir uma vez. Em **Mais**, no fim da tela, confira se aparece a versão 2.2.0.
+2. Abra o app em cada aparelho e toque em **Atualizar** quando aparecer "Nova versão disponível". Se não aparecer, feche o app por completo (tire da lista de apps abertos) e abra de novo; às vezes é preciso repetir uma vez. Em **Mais**, no fim da tela, confira se aparece a versão 2.2.1.
 3. Não precisa mexer nas regras do Firestore nem refazer a migração.
 
 > Atualize todos os aparelhos. Um aparelho na 2.0 mostra as vendas, mas não enxerga as retiradas; um aparelho na 2.0 ou na 2.1 não tem o comprovante.
