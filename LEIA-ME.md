@@ -1,6 +1,30 @@
-# Viveiro Café — versão 2.1
+# Viveiro Café — versão 2.2
 
 App de estoque, clientes e vendas das mudas de café. Funciona no celular e no computador, instala como aplicativo e continua funcionando sem internet.
+
+## Novidade da 2.2: comprovante de venda
+
+Um comprovante para cada venda, para mandar ao cliente pelo WhatsApp ou imprimir.
+
+- **Na venda,** toque em **Comprovante** (no alto, ao lado da data). Aparece o comprovante do jeito que o cliente vai receber.
+- **Enviar PDF** abre o compartilhar do celular (WhatsApp, e-mail…). No computador, o PDF é baixado. O nome do arquivo leva o cliente e a data, por exemplo `comprovante-fazenda-santa-rita-2026-10-20.pdf`.
+- **Imprimir** sai em uma folha A4, só com o comprovante.
+- **O que vai no comprovante:** os dados do viveiro, o número da venda (Nº V9…), o cliente, a data, as mudas com o preço de cada uma, o total, quanto já foi pago e quanto falta, a chave PIX (só quando falta pagar), as retiradas com o que ainda falta sair e espaço para as duas assinaturas.
+- **Dados do viveiro:** o app pede na primeira vez que você abre um comprovante. Só o nome é obrigatório; CPF ou CNPJ, inscrição estadual de produtor, RENASEM, endereço, telefone e PIX são opcionais. Para mudar depois: **Mais → Comprovante de venda → Dados do viveiro**.
+- **CPF ou CNPJ do cliente:** campo novo e opcional em **Editar cliente**. Sai no comprovante e na planilha. O app confere os dígitos e já aceita o CNPJ novo, com letras.
+- **Acompanha a venda:** se um pagamento ou uma retirada for lançado em outro aparelho com o comprovante aberto, ele se atualiza sozinho.
+- **Backup e Excel:** o backup guarda os dados do viveiro e o CPF/CNPJ dos clientes; a aba Clientes da planilha ganhou a coluna CPF/CNPJ.
+- **Não é nota fiscal.** O comprovante diz isso no rodapé. A nota fiscal da venda continua sendo emitida à parte, no sistema oficial.
+
+### Como atualizar (quem já usa a 2.0 ou a 2.1)
+
+O pacote da 2.2 traz só os arquivos que mudaram desde a 2.0, inclusive os da 2.1, nas mesmas pastas. Serve tanto para quem está na 2.0 quanto para quem já está na 2.1. O seu `js/config.js` (dados do Firebase) não vem nele e fica como está.
+
+1. Suba os arquivos do pacote por cima dos atuais, no mesmo lugar onde o app está publicado, mantendo as pastas (`js/`, `js/telas/`, `css/`, `vendor/`, `testes/`…). No GitHub: Add file → Upload files, arraste o conteúdo da pasta e confirme em Commit changes.
+2. Abra o app em cada aparelho e toque em **Atualizar** quando aparecer "Nova versão disponível". Se não aparecer, feche o app por completo (tire da lista de apps abertos) e abra de novo; às vezes é preciso repetir uma vez. Em **Mais**, no fim da tela, confira se aparece a versão 2.2.0.
+3. Não precisa mexer nas regras do Firestore nem refazer a migração.
+
+> Atualize todos os aparelhos. Um aparelho na 2.0 mostra as vendas, mas não enxerga as retiradas; um aparelho na 2.0 ou na 2.1 não tem o comprovante.
 
 ## Novidade da 2.1: retirada aos poucos
 
@@ -17,16 +41,6 @@ Para pedidos grandes que saem do viveiro em vários caminhões (por exemplo, 25.
 - **Vendas de antes do controle de entrega** ganham o botão **Controlar retiradas**.
 - **Excel:** colunas Retirado e Falta retirar na aba Vendas e uma aba nova, Retiradas.
 - O botão "Marcar como entregue" foi trocado por **Registrar retirada** → **Levou tudo**.
-
-### Como atualizar (quem já usa a versão 2.0)
-
-O pacote da 2.1 traz só os arquivos que mudaram, nas mesmas pastas. O seu `js/config.js` (dados do Firebase) não vem nele e fica como está.
-
-1. Suba os arquivos do pacote por cima dos atuais, no mesmo lugar onde o app está publicado, mantendo as pastas (`js/`, `js/telas/`, `css/`…). No GitHub: Add file → Upload files, arraste o conteúdo da pasta e confirme em Commit changes.
-2. Abra o app em cada aparelho e toque em **Atualizar** quando aparecer "Nova versão disponível".
-3. Não precisa mexer nas regras do Firestore nem refazer a migração.
-
-> Atualize todos os aparelhos. Um aparelho ainda na 2.0 mostra as vendas, mas não enxerga as retiradas.
 
 ## O que veio na versão 2
 
@@ -74,16 +88,19 @@ O app já recusa arquivos acima de 8 MB, mas isso não vale para quem usar o pre
 
 ## Para quem mexe no código
 
-- `npm test` roda os testes automáticos (precisa de Node 18 ou mais novo). Eles cobrem as contas, as retiradas, a migração, o backup, o Excel e a lista de arquivos para uso sem internet.
-- **Depois de mudar qualquer arquivo do app, rode `npm run versao`** e publique. Isso atualiza `js/versao.js`, que faz os aparelhos perceberem a versão nova e guardarem os arquivos certos para uso sem internet. Se você esquecer, `npm test` avisa. Para mudar o número da versão: `npm run versao 2.2.0` (troca também no `package.json`).
+- `npm test` roda os testes automáticos (precisa de Node 18 ou mais novo). Eles cobrem as contas, as retiradas, o comprovante (inclusive o PDF e a conferência de CPF e CNPJ), a migração, o backup, o Excel e a lista de arquivos para uso sem internet.
+- **Depois de mudar qualquer arquivo do app, rode `npm run versao`** e publique. Isso atualiza `js/versao.js`, que faz os aparelhos perceberem a versão nova e guardarem os arquivos certos para uso sem internet. Se você esquecer, `npm test` avisa. Para mudar o número da versão: `npm run versao 2.3.0` (troca também no `package.json`).
 - Para testar no computador: `npx serve .` (ou `python3 -m http.server 8080`) e abra `http://localhost:8080`.
 - Ajustes simples ficam em `js/config.js`: estoque mínimo padrão, dias da lixeira, dias para o aviso de backup, botão "Criar conta" e dados do Cloudinary.
-- Pastas: `js/` (lógica), `js/telas/` (uma tela por arquivo), `css/estilo.css`, `vendor/` (Firebase e Excel guardados no próprio app, sem depender de CDN), `testes/` e `tools/`.
+- Pastas: `js/` (lógica), `js/telas/` (uma tela por arquivo), `css/estilo.css`, `vendor/` (Firebase, Excel e o gerador de PDF guardados no próprio app, sem depender de CDN), `testes/` e `tools/`.
 
 ## O que fica de fora ou merece atenção
 
 - **Não testei com o seu Firebase de verdade.** Os testes rodaram contra um Firebase simulado. Faça a primeira migração com calma, em um aparelho, com o backup do passo 1 guardado.
 - **Vendas antigas:** as feitas depois das 21h no app antigo podem estar com um dia a mais (o app antigo usava o horário universal, 3 horas à frente de Brasília). Se isso importar, abra a venda → Editar venda → Data da venda.
 - **Excel:** vendas canceladas e itens da lixeira não entram na planilha.
+- **Comprovante:** não é nota fiscal e não substitui a nota. Ficaram de fora, por enquanto, um campo para guardar o número (ou o PDF) da nota oficial de cada venda e um resumo por cliente com todas as compras; dá para acrescentar depois.
+- **Imprimir pelo celular:** depende do aparelho. Se a impressão não abrir pelo app instalado, toque em Enviar PDF e imprima o arquivo.
+- **Venda cancelada** não tem comprovante.
 - **Datas:** o campo de data usa o formato do aparelho (dia/mês/ano no Brasil).
 - **Instalado na tela inicial:** o endereço de abertura do app não mudou, então quem já instalou não precisa instalar de novo. O nome e o ícone novos podem demorar a aparecer.
