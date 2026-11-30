@@ -9,6 +9,7 @@ import { gerarXlsx, nomeArquivoExcel } from "../excel.js";
 import { entregarArquivo, lerTexto, MIME_XLSX } from "../arquivos.js";
 import { sair, ultimoBackupMs, restaurarBackup, apagarTudo, restaurarDaLixeira, apagarDeVez } from "../db.js";
 import { salvarBackup } from "../acoes-backup.js";
+import { viveiroAtual } from "./comprovante.js";
 
 const TAMANHO_MAXIMO_BACKUP = 25 * 1024 * 1024;
 
@@ -68,6 +69,17 @@ function conteudo() {
                 <h2 id="mais-excel">Planilha</h2>
                 <p class="muted">Clientes, estoque e vendas em uma planilha do Excel, para imprimir ou mandar para o contador.</p>
                 <button type="button" class="botao secundario" data-acao="mais:excel">${icone("arquivo", 20)} Exportar para Excel</button>
+            </section>
+
+            <section class="secao" aria-labelledby="mais-comprovante">
+                <h2 id="mais-comprovante">Comprovante de venda</h2>
+                <button type="button" class="linha-botao" data-acao="mais:viveiro">
+                    <span>
+                        <span class="linha-titulo">Dados do viveiro</span>
+                        <span class="linha-sub">${viveiroAtual().nome ? `No comprovante: ${viveiroAtual().nome}` : "Ainda não preenchidos"}</span>
+                    </span>
+                    ${icone("direita", 20)}
+                </button>
             </section>
 
             <section class="secao" aria-labelledby="mais-lixeira">

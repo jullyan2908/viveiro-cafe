@@ -167,6 +167,7 @@ function corpoDaVenda(v) {
         <div class="topo-venda">
             ${chipSituacao(v)}
             ${v.data ? html`<span class="muted">${dataBR(v.data)}</span>` : ""}
+            ${st === "cancelada" ? "" : html`<button type="button" class="botao texto topo-comprovante" data-acao="comprovante:abrir" data-id="${v.id}">${icone("comprovante", 20)} Comprovante</button>`}
         </div>
 
         <table class="itens">

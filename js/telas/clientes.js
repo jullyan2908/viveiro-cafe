@@ -113,6 +113,7 @@ function corpoDoCliente(c) {
     return html`
         <div class="contato">
             ${c.cidade ? html`<p class="muted">${c.cidade}</p>` : ""}
+            ${c.documento ? html`<p class="muted num">CPF/CNPJ ${c.documento}</p>` : ""}
             ${telefone ? html`<p class="telefone num">${telefone}</p>` : html`<p class="muted">Sem telefone cadastrado</p>`}
             ${ligar || zap ? html`
                 <div class="botoes-linha">
