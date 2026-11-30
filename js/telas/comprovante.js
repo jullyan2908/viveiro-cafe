@@ -1,5 +1,5 @@
 // Comprovante de venda: a prévia, "Enviar PDF", "Imprimir" e os dados do viveiro (cabeçalho).
-// Não é nota fiscal: o comprovante diz isso no rodapé.
+// Não é nota fiscal: a nota da venda é emitida à parte, no sistema oficial.
 
 import { html, telefoneParaExibir, mascararTelefone } from "../util.js";
 import { abrirFolha, campo, mostrarErro, avisar, icone } from "../ui.js";
