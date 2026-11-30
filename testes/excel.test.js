@@ -96,10 +96,11 @@ test("itens vendidos: uma linha por variedade, com preço por muda", () => {
 test("clientes (sem a lixeira) com quanto devem; estoque com situação", () => {
     const wb = lerDeVolta(dados());
     const c = linhas(wb, "Clientes");
+    assert.deepEqual(c[0], ["Nome", "CPF/CNPJ", "Telefone", "Cidade", "Deve", "Contrato"]);
     assert.equal(c.length, 1 + 5);
     const maria = c.find(l => l[0] === "Maria Aparecida Souza");
-    assert.equal(maria[3], 900);            // a venda reservada v3 (a nova x2 ainda não tem preço fechado)
-    assert.equal(maria[4], "https://res.cloudinary.com/demo/contrato.pdf");
+    assert.equal(maria[4], 900);            // a venda reservada v3 (a nova x2 ainda não tem preço fechado)
+    assert.equal(maria[5], "https://res.cloudinary.com/demo/contrato.pdf");
     const e = linhas(wb, "Estoque");
     assert.deepEqual(e.find(l => l[0] === "Arara"), ["Arara", 80, 100, "Baixo"]);
     assert.deepEqual(e.find(l => l[0] === "Topázio"), ["Topázio", 0, 100, "Zerado"]);
