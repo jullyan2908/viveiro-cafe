@@ -1,6 +1,32 @@
-# Viveiro Café — versão 2.2.1
+# Viveiro Café — versão 2.3
 
 App de estoque, clientes e vendas das mudas de café. Funciona no celular e no computador, instala como aplicativo e continua funcionando sem internet.
+
+## Novidade da 2.3: caixas emprestadas
+
+Para controlar as caixas que vão com as mudas: quantas você tem, onde estão, há quantos dias e o aluguel de cada cliente.
+
+- **Primeiro passo:** em **Estoque → Caixas**, toque em **Cadastrar caixas** e informe cada tipo de caixa: quantas mudas cabem (54, 45…), quantas você tem e o aluguel por dia (por exemplo, R$ 1,00). Ali também dá para escolher depois de quantos dias o app avisa que as caixas estão paradas com o cliente (30, se não mudar).
+- **No caminhão:** em **Registrar retirada**, toque em **Adicionar ao caminhão** para cada parte da carga: caixas de 54, caixas de 45 ou a granel, de cada variedade. As mudas já vêm calculadas (40 caixas × 54 = 2.160); se alguma caixa foi com menos, é só mudar. **Levou o resto a granel** completa o que faltar. Um mesmo caminhão pode levar caixas dos dois tamanhos, variedades diferentes e mudas a granel.
+- **Cliente que leva na hora:** em **Nova venda**, marque "O cliente já levou as mudas" e, se foi em caixas, toque em **Adicionar caixas**. O que não for em caixas conta como a granel.
+- **Aluguel por dia, à parte:** cada caixa conta o aluguel por dia do dia em que sai até o dia em que volta (no mesmo dia, não conta). O aluguel **não entra** no total das mudas nem no que falta receber das mudas: ele tem o seu próprio **Receber aluguel**, na venda e no cliente.
+- **Devolução:** em **Registrar devolução** (no cliente ou em Estoque → Caixas), diga quantas caixas voltaram de cada tamanho e quantas voltaram quebradas. As que voltam dão baixa nas mais antigas do cliente, mesmo que tenham saído em outra venda. As quebradas saem do total de caixas do viveiro. Se o cliente pagou o aluguel na hora, marque **Recebi esse aluguel agora**.
+- **Estoque → Caixas:** quantas caixas estão no viveiro e quantas com clientes, de cada tamanho; o aluguel a receber e quanto ele sobe por dia; e cada cliente com quantas caixas, há quantos dias e quanto deve de aluguel.
+- **No cliente:** as caixas com ele, o aluguel, as devoluções (dá para apagar uma lançada errado) e **Pedir as caixas no WhatsApp**, com a mensagem pronta.
+- **Painel:** o número grande passa a dizer **A receber das mudas**; um cartão mostra o aluguel de caixas a receber; e aparece um aviso quando um cliente passa dos dias combinados com as caixas.
+- **Comprovante:** cada caminhão com o que foi (caixas de 54, de 45, a granel) e, num quadro à parte, o aluguel das caixas: até hoje, recebido e falta receber, com cada saída de caixas e os dias.
+- **Excel e backup:** a planilha ganha a aba **Caixas** (cada saída de caixas, quando voltou, os dias e o aluguel) e colunas de caixas e aluguel nas abas Clientes, Vendas e Retiradas. O backup guarda os tipos de caixa, o que foi em cada caminhão, as devoluções e o aluguel recebido.
+- **Quem não usa caixas** não vê nada diferente até cadastrar a primeira.
+
+### Como atualizar (quem já usa a 2.0, a 2.1 ou a 2.2)
+
+O pacote da 2.3 traz só os arquivos que mudaram desde a 2.0, inclusive os da 2.1, da 2.2 e da 2.2.1, nas mesmas pastas. Serve para quem está em qualquer uma delas. O seu `js/config.js` (dados do Firebase) não vem nele e fica como está.
+
+1. Suba os arquivos do pacote por cima dos atuais, no mesmo lugar onde o app está publicado, mantendo as pastas (`js/`, `js/telas/`, `css/`, `vendor/`, `testes/`…). No GitHub: Add file → Upload files, arraste o conteúdo da pasta e confirme em Commit changes.
+2. Abra o app em cada aparelho e toque em **Atualizar** quando aparecer "Nova versão disponível". Se não aparecer, feche o app por completo (tire da lista de apps abertos) e abra de novo; às vezes é preciso repetir uma vez. Em **Mais**, no fim da tela, confira se aparece a versão 2.3.0.
+3. Não precisa mexer nas regras do Firestore nem refazer a migração.
+
+> Atualize todos os aparelhos. Um aparelho com versão anterior não mostra as caixas e, se alguém corrigir por ele uma retirada que foi em caixas, as caixas daquela retirada se perdem.
 
 ## Novidade da 2.2: comprovante de venda
 
@@ -15,16 +41,6 @@ Um comprovante para cada venda, para mandar ao cliente pelo WhatsApp ou imprimir
 - **Acompanha a venda:** se um pagamento ou uma retirada for lançado em outro aparelho com o comprovante aberto, ele se atualiza sozinho.
 - **Backup e Excel:** o backup guarda os dados do viveiro e o CPF/CNPJ dos clientes; a aba Clientes da planilha ganhou a coluna CPF/CNPJ.
 - **Não é nota fiscal.** A nota fiscal da venda continua sendo emitida à parte, no sistema oficial.
-
-### Como atualizar (quem já usa a 2.0, a 2.1 ou a 2.2)
-
-O pacote da 2.2.1 traz só os arquivos que mudaram desde a 2.0, inclusive os da 2.1 e da 2.2, nas mesmas pastas. Serve para quem está em qualquer uma delas. O seu `js/config.js` (dados do Firebase) não vem nele e fica como está.
-
-1. Suba os arquivos do pacote por cima dos atuais, no mesmo lugar onde o app está publicado, mantendo as pastas (`js/`, `js/telas/`, `css/`, `vendor/`, `testes/`…). No GitHub: Add file → Upload files, arraste o conteúdo da pasta e confirme em Commit changes.
-2. Abra o app em cada aparelho e toque em **Atualizar** quando aparecer "Nova versão disponível". Se não aparecer, feche o app por completo (tire da lista de apps abertos) e abra de novo; às vezes é preciso repetir uma vez. Em **Mais**, no fim da tela, confira se aparece a versão 2.2.1.
-3. Não precisa mexer nas regras do Firestore nem refazer a migração.
-
-> Atualize todos os aparelhos. Um aparelho na 2.0 mostra as vendas, mas não enxerga as retiradas; um aparelho na 2.0 ou na 2.1 não tem o comprovante.
 
 ## Novidade da 2.1: retirada aos poucos
 
@@ -88,7 +104,7 @@ O app já recusa arquivos acima de 8 MB, mas isso não vale para quem usar o pre
 
 ## Para quem mexe no código
 
-- `npm test` roda os testes automáticos (precisa de Node 18 ou mais novo). Eles cobrem as contas, as retiradas, o comprovante (inclusive o PDF e a conferência de CPF e CNPJ), a migração, o backup, o Excel e a lista de arquivos para uso sem internet.
+- `npm test` roda os testes automáticos (precisa de Node 18 ou mais novo). Eles cobrem as contas, as retiradas, as caixas e o aluguel, o comprovante (inclusive o PDF e a conferência de CPF e CNPJ), a migração, o backup, o Excel e a lista de arquivos para uso sem internet.
 - **Depois de mudar qualquer arquivo do app, rode `npm run versao`** e publique. Isso atualiza `js/versao.js`, que faz os aparelhos perceberem a versão nova e guardarem os arquivos certos para uso sem internet. Se você esquecer, `npm test` avisa. Para mudar o número da versão: `npm run versao 2.3.0` (troca também no `package.json`).
 - Para testar no computador: `npx serve .` (ou `python3 -m http.server 8080`) e abra `http://localhost:8080`.
 - Ajustes simples ficam em `js/config.js`: estoque mínimo padrão, dias da lixeira, dias para o aviso de backup, botão "Criar conta" e dados do Cloudinary.
@@ -99,6 +115,7 @@ O app já recusa arquivos acima de 8 MB, mas isso não vale para quem usar o pre
 - **Não testei com o seu Firebase de verdade.** Os testes rodaram contra um Firebase simulado. Faça a primeira migração com calma, em um aparelho, com o backup do passo 1 guardado.
 - **Vendas antigas:** as feitas depois das 21h no app antigo podem estar com um dia a mais (o app antigo usava o horário universal, 3 horas à frente de Brasília). Se isso importar, abra a venda → Editar venda → Data da venda.
 - **Excel:** vendas canceladas e itens da lixeira não entram na planilha.
+- **Caixas:** o aluguel por dia é um só para todos os clientes (um valor para cada tamanho de caixa) e conta dias corridos, inclusive fins de semana. Mudar o valor nos Ajustes vale para as caixas que saírem dali em diante; as que já saíram continuam com o valor do dia em que saíram. Se algum cliente paga um valor diferente, dá para acrescentar depois um preço próprio por cliente.
 - **Comprovante:** não é nota fiscal e não substitui a nota. Ficaram de fora, por enquanto, um campo para guardar o número (ou o PDF) da nota oficial de cada venda e um resumo por cliente com todas as compras; dá para acrescentar depois.
 - **Imprimir pelo celular:** depende do aparelho. Se a impressão não abrir pelo app instalado, toque em Enviar PDF e imprima o arquivo.
 - **Venda cancelada** não tem comprovante.
