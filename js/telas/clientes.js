@@ -10,6 +10,7 @@ import { CLOUDINARY } from "../config.js";
 import { abrirFormCliente } from "./form-cliente.js";
 import { abrirFormVenda } from "./form-venda.js";
 import { linhaVenda } from "./vendas.js";
+import { blocoCaixasDoCliente } from "./caixas.js";
 
 let busca = "";
 
@@ -131,6 +132,8 @@ function corpoDoCliente(c) {
         ${ext.semPreco ? html`<p class="dica">${plural(ext.semPreco, "venda sem preço definido não entra", "vendas sem preço definido não entram")} nesses valores.</p>` : ""}
         ${cobrar ? html`<a class="botao secundario largo" href="${cobrar}" target="_blank" rel="noopener">${icone("conversa", 20)} Cobrar ${dinheiro(ext.deve)} no WhatsApp</a>` : ""}
         ${ext.deve > 0 && !cobrar ? html`<p class="dica">Cadastre o telefone com DDD para cobrar pelo WhatsApp.</p>` : ""}
+
+        ${blocoCaixasDoCliente(c)}
 
         <h3 class="subtitulo">Contrato</h3>
         <div id="cliente-contrato">${blocoContrato(c)}</div>

@@ -37,7 +37,7 @@ function carregarJsPdf() {
 // ---------- o comprovante ----------
 
 function dadosDaVenda(v) {
-    return montarComprovante({ venda: v, cliente: clientesPorId().get(v.clienteId) || null, viveiro: viveiroAtual(), agora: new Date() });
+    return montarComprovante({ venda: v, cliente: clientesPorId().get(v.clienteId) || null, viveiro: viveiroAtual(), agora: new Date(), vendas: estado.vendas });
 }
 
 export function abrirComprovante(id) {

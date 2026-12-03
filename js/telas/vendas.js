@@ -2,7 +2,7 @@
 
 import { html, raw, esc, dinheiro, numero, plural, dataBR, dataCurta, dataLocal, nomeDoMes, numeroParaCampo, linkWhatsApp, novoId } from "../util.js";
 import { abrirFolha, campo, mostrarErro, avisar, confirmar, estadoVazio, chip, icone } from "../ui.js";
-import { estado, clientesPorId, vendasPorId, vendasVisiveis, estoquePorId } from "../estado.js";
+import { estado, clientesPorId, vendasPorId, vendasVisiveis, estoquePorId, configDeCaixas } from "../estado.js";
 import {
     itensDaVenda, totalVenda, pagoVenda, saldoVenda, statusVenda, entregaVenda, quantidadeVenda,
     resumoItens, nomeDoCliente, filtrarVendas, contarPorFiltro, mesesDasVendas, validarRecebimento, validarPrecos,
@@ -15,6 +15,8 @@ import {
     enviarParaLixeira, restaurarDaLixeira, registrarRetirada, apagarRetirada, substituirRetirada
 } from "../db.js";
 import { abrirFormVenda } from "./form-venda.js";
+import { usaCaixas, cargasDaRetirada, descricaoCargas, ehCarregadaEmCaixa, situacaoCaixasCliente, aluguelDaVenda, juntarComE } from "../caixas.js";
+import { blocoCaixasDaVenda, htmlListaCarga, definirCargaAtual, linhaParaGravar } from "./caixas.js";
 
 const POR_PAGINA = 80;
 let busca = "";
@@ -162,6 +164,7 @@ function corpoDaVenda(v) {
     const saldo = saldoVenda(v);
     const sit = situacaoRetiradas(v);
     const comRetiradas = retiradasDaVenda(v).length > 0 && sit.retirado > 0;
+    const caixas = blocoCaixasDaVenda(v);
 
     return html`
         <div class="topo-venda">
@@ -184,12 +187,13 @@ function corpoDaVenda(v) {
         </table>
 
         <dl class="resumo-venda">
-            <div class="resumo-linha"><dt>Total</dt><dd class="num">${total === null ? "a definir" : dinheiro(total)}</dd></div>
+            <div class="resumo-linha"><dt>${String(caixas) ? "Total das mudas" : "Total"}</dt><dd class="num">${total === null ? "a definir" : dinheiro(total)}</dd></div>
             <div class="resumo-linha"><dt>${total === null ? "Sinal recebido" : "Já recebido"}</dt><dd class="num">${dinheiro(pago)}</dd></div>
             ${total === null || st === "cancelada" ? "" : html`<div class="resumo-linha destaque"><dt>Falta receber</dt><dd class="num">${dinheiro(saldo)}</dd></div>`}
         </dl>
 
         ${blocoRetiradas(v)}
+        ${caixas}
 
         <div class="acoes-lista">
             ${st === "cancelada" ? "" : html`<button type="button" class="botao secundario largo" data-acao="venda:editar" data-id="${v.id}">${icone("editar", 20)} Editar venda</button>`}
@@ -274,9 +278,11 @@ function blocoRetiradas(v) {
 function linhaRetirada(v, r, { multi, cancelada }) {
     const nomes = new Map(itensDaVenda(v).map(i => [chaveItem(i), i.produto]));
     const itensTexto = r.itens.map(i => `${numero(i.quantidade)} ${i.produto || nomes.get(chaveItem(i)) || ""}`.trim()).join(", ");
+    const cargas = cargasDaRetirada(r);
+    const comoFoi = cargas.length ? descricaoCargas(cargas) : "";
     const conteudo = html`
         <span class="hist-data num">${dataCurta(r.data)}</span>
-        <span class="retirada-desc">${multi ? html`<span class="retirada-itens">${itensTexto}</span>` : ""}${r.obs ? (multi ? html`<small>${r.obs}</small>` : r.obs) : ""}</span>
+        <span class="retirada-desc">${multi ? html`<span class="retirada-itens">${itensTexto}</span>` : ""}${r.obs ? (multi || comoFoi ? html`<small>${r.obs}</small>` : r.obs) : ""}${comoFoi ? html`<small class="retirada-carga num">${comoFoi}</small>` : ""}</span>
         <span class="hist-valor num">${numero(quantidadeDaRetirada(r))}</span>`;
     if (cancelada) return html`<li><div class="linha-retirada">${conteudo}</div></li>`;
     return html`
@@ -440,8 +446,16 @@ function salvarPrecos() {
 }
 
 // ---------- registrar e corrigir retirada (cada caminhão que leva uma parte) ----------
+// Com caixas cadastradas, o caminhão é uma lista: tantas caixas de cada tamanho com cada variedade,
+// e o que foi a granel. Sem caixas, é um número de mudas por variedade (como antes).
 
-let retirada = null;   // { id (da venda), retiradaId (ao corrigir), folha, tentou }
+let retirada = null;   // { id (da venda), retiradaId (ao corrigir), folha, tentou, carga? }
+
+function caixasPorTipo(cargas) {
+    const m = new Map();
+    cargas.forEach(c => { if (ehCarregadaEmCaixa(c)) m.set(c.tipoId, (m.get(c.tipoId) || 0) + Number(c.caixas)); });
+    return m;
+}
 
 function abrirRetirada(v, existente = null) {
     const editando = !!existente;
@@ -470,6 +484,12 @@ function abrirRetirada(v, existente = null) {
             : html`<strong>${nome}</strong> comprou ${numero(sit.total)} mudas.`;
     }
 
+    const cargasExistentes = cargasDaRetirada(existente);
+    if (usaCaixas(configDeCaixas()) || cargasExistentes.length) {
+        abrirRetiradaComCarga(v, existente, { sit, intro, multi, campos, cargasExistentes });
+        return;
+    }
+
     const folha = abrirFolha({
         titulo: editando ? "Corrigir retirada" : "Registrar retirada",
         corpo: html`
@@ -496,7 +516,64 @@ function abrirRetirada(v, existente = null) {
         rodape: html`<button type="submit" form="form-retirada" class="botao principal largo">${icone("caixa", 20)} ${editando ? "Salvar retirada" : "Registrar retirada"}</button>`,
         aoFechar: () => { retirada = null; }
     });
-    retirada = { id: v.id, retiradaId: existente?.id || null, folha, tentou: false };
+    retirada = { id: v.id, retiradaId: existente?.id || null, folha, tentou: false, carga: null };
+    atualizarRetiradaAoVivo();
+}
+
+function abrirRetiradaComCarga(v, existente, { intro, multi, campos, cargasExistentes }) {
+    const editando = !!existente;
+    const vendaId = v.id;
+    const nomes = new Map(itensDaVenda(v).map(i => [chaveItem(i), i.produto]));
+    const carga = {
+        // ao corrigir uma retirada antiga (sem caixas), o que foi entra como a granel
+        linhas: editando
+            ? (cargasExistentes.length
+                ? cargasExistentes.map(c => ({ ...c }))
+                : existente.itens.map(i => ({ tipoId: null, produtoId: i.produtoId ?? null, produto: i.produto || nomes.get(chaveItem(i)) || "", quantidade: Number(i.quantidade) || 0 })))
+            : [],
+        soCaixas: false,
+        produtos: () => {
+            const atual = vendasPorId().get(vendaId) || v;
+            return situacaoRetiradas(atual, { ignorarId: existente?.id }).itens
+                .map(i => ({ chave: chaveItem(i), produtoId: i.produtoId ?? null, produto: i.produto, falta: i.falta }));
+        },
+        // as caixas desta retirada (ao corrigir) voltam a contar como livres enquanto ela é refeita
+        extraNoViveiro: caixasPorTipo(cargasExistentes),
+        aoMudar: () => redesenharCarga()
+    };
+    const faltas = multi ? `Faltam ${juntarComE(campos.map(i => `${numero(i.falta)} ${i.produto}`))}.` : "";
+    const folha = abrirFolha({
+        titulo: editando ? "Corrigir retirada" : "Registrar retirada",
+        classe: "folha-retirada-carga",
+        corpo: html`
+            <p class="texto-dialogo num">${intro}</p>
+            ${faltas ? html`<p class="muted num faltas-texto">${faltas}</p>` : ""}
+            <form id="form-retirada" class="form-retirada" data-envio="venda:retirada-salvar" novalidate>
+                <p class="rotulo-grupo" id="carga-titulo">O que foi no caminhão</p>
+                <div id="carga-lista">${htmlListaCarga(carga)}</div>
+                <p class="erro-campo" id="carga-erro" role="alert"></p>
+                <div class="botoes-carga">
+                    <button type="button" class="botao secundario largo" data-acao="carga:adicionar" data-foco>${icone("adicionar", 20)} Adicionar ao caminhão</button>
+                    <button type="button" class="botao texto" data-acao="carga:resto-granel">Levou o resto a granel</button>
+                </div>
+                <p class="carga-total num" id="carga-total" aria-live="polite"></p>
+                ${campo({ id: "retirada-data", rotulo: "Data", tipo: "date", valor: existente?.data || dataLocal(), extra: 'data-mudanca="venda:retirada-ao-vivo"' })}
+                ${campo({ id: "retirada-obs", rotulo: "Observação (opcional)", valor: existente?.obs || "", placeholder: "Ex.: placa do caminhão, motorista", extra: 'autocomplete="off" maxlength="120"' })}
+                <div id="retirada-resumo" class="resumo-carga" aria-live="polite"></div>
+                ${editando ? html`<button type="button" class="botao perigo largo" data-acao="venda:apagar-retirada">${icone("lixeira", 20)} Apagar esta retirada</button>` : ""}
+            </form>`,
+        rodape: html`<button type="submit" form="form-retirada" class="botao principal largo">${icone("caixa", 20)} ${editando ? "Salvar retirada" : "Registrar retirada"}</button>`,
+        aoFechar: () => { if (retirada && retirada.folha === folha) { retirada = null; definirCargaAtual(null); } }
+    });
+    retirada = { id: vendaId, retiradaId: existente?.id || null, folha, tentou: false, carga };
+    definirCargaAtual(carga);
+    atualizarRetiradaAoVivo();
+}
+
+function redesenharCarga() {
+    if (!retirada?.carga) return;
+    const area = retirada.folha.el.querySelector("#carga-lista");
+    if (area) area.innerHTML = String(htmlListaCarga(retirada.carga));
     atualizarRetiradaAoVivo();
 }
 
@@ -505,7 +582,14 @@ function lerRetirada() {
     if (!v) return null;
     const el = retirada.folha.el;
     const quantidades = {};
-    el.querySelectorAll("#form-retirada [data-chave]").forEach(campoEl => { quantidades[campoEl.dataset.chave] = campoEl.value; });
+    if (retirada.carga) {
+        retirada.carga.linhas.forEach(c => {
+            const k = chaveItem(c);
+            quantidades[k] = String((Number(quantidades[k]) || 0) + (Number(c.quantidade) || 0));
+        });
+    } else {
+        el.querySelectorAll("#form-retirada [data-chave]").forEach(campoEl => { quantidades[campoEl.dataset.chave] = campoEl.value; });
+    }
     const existente = retirada.retiradaId ? retiradasDaVenda(v).find(r => r.id === retirada.retiradaId) || null : null;
     const r = validarRetirada(v, {
         quantidades,
@@ -518,15 +602,83 @@ function lerRetirada() {
 
 function mostrarErrosRetirada(r) {
     const el = retirada.folha.el;
-    el.querySelectorAll("#form-retirada [data-chave]").forEach(campoEl => mostrarErro(el, campoEl.id, r.erros.itens[campoEl.dataset.chave] || ""));
+    if (retirada.carga) {
+        let msg = "";
+        if (!retirada.carga.linhas.length) msg = "Adicione o que foi no caminhão";
+        else {
+            const nomes = new Map(r.antes.itens.map(i => [chaveItem(i), i.produto]));
+            msg = Object.entries(r.erros.itens).map(([k, m]) => `${nomes.get(k) || "Variedade"}: ${m}`).join(". ");
+        }
+        const area = el.querySelector("#carga-erro");
+        if (area) area.textContent = msg;
+    } else {
+        el.querySelectorAll("#form-retirada [data-chave]").forEach(campoEl => mostrarErro(el, campoEl.id, r.erros.itens[campoEl.dataset.chave] || ""));
+    }
     mostrarErro(el, "retirada-data", r.erros.data);
+}
+
+function resumoDaCarga(v, r) {
+    const linhas = retirada.carga.linhas;
+    const caixas = linhas.reduce((s, c) => s + (ehCarregadaEmCaixa(c) ? Number(c.caixas) : 0), 0);
+    const emCaixas = linhas.reduce((s, c) => s + (ehCarregadaEmCaixa(c) ? Number(c.quantidade) : 0), 0);
+    const granel = r.soma - emCaixas;
+    const total = retirada.folha.el.querySelector("#carga-total");
+    if (total) {
+        total.innerHTML = !linhas.length ? "" : String(html`Neste caminhão: <strong>${plural(r.soma, "muda", "mudas")}</strong>${
+            caixas && granel > 0 ? `, sendo ${numero(emCaixas)} em ${plural(caixas, "caixa", "caixas")} e ${numero(granel)} a granel`
+                : caixas ? ` em ${plural(caixas, "caixa", "caixas")}` : " a granel"}.`);
+    }
+    const multi = r.antes.itens.length > 1;
+    const agora = new Map();
+    linhas.forEach(c => agora.set(chaveItem(c), (agora.get(chaveItem(c)) || 0) + (Number(c.quantidade) || 0)));
+    const tabela = multi ? html`
+        <table class="tabela-simples num">
+            <caption class="sr-only">Mudas desta retirada por variedade</caption>
+            <thead><tr><th scope="col">Variedade</th><th scope="col" class="direita">Agora</th><th scope="col" class="direita">Ainda faltam</th></tr></thead>
+            <tbody>
+                ${r.antes.itens.map(i => {
+                    const q = agora.get(chaveItem(i)) || 0;
+                    return html`<tr><td>${i.produto}</td><td class="direita forte">${numero(q)}</td><td class="direita">${numero(Math.max(0, i.falta - q))}</td></tr>`;
+                })}
+                <tr class="total"><td>Total</td><td class="direita forte">${numero(r.soma)}</td><td class="direita ${r.depois.falta > 0 ? "falta" : ""}">${numero(r.depois.falta)}</td></tr>
+            </tbody>
+        </table>` : "";
+
+    let blocoCaixas = "";
+    if (caixas > 0) {
+        const porDia = linhas.reduce((s, c) => s + (ehCarregadaEmCaixa(c) ? Number(c.caixas) * (Number(c.aluguelDia) || 0) : 0), 0);
+        const cliente = clientesPorId().get(v.clienteId);
+        const comCliente = cliente ? situacaoCaixasCliente(estado.vendas, cliente, dataLocal()).comCliente : 0;
+        const antesCaixas = retirada.retiradaId ? null : comCliente;
+        const data = retirada.folha.el.querySelector("#retirada-data")?.value || dataLocal();
+        blocoCaixas = html`
+            <div class="resumo-linha">${antesCaixas === null
+                ? html`<dt>Caixas nesta retirada</dt><dd class="num">${numero(caixas)}</dd>`
+                : html`<dt>Caixas com o cliente</dt><dd class="num"><span class="resumo-de">${numero(antesCaixas)} →</span> ${numero(antesCaixas + caixas)}</dd>`}</div>
+            <p class="muted num">${caixas === 1 ? "A caixa conta" : `As ${numero(caixas)} caixas contam`} aluguel a partir de ${dataCurta(data)}${porDia > 0 ? `: ${dinheiro(porDia)} por dia` : ""}.</p>`;
+    }
+    return html`
+        <div class="resumo-venda">
+            ${tabela || html`
+                <div class="resumo-linha"><dt>${retirada.retiradaId ? "Nas outras retiradas" : "Já retirado"}</dt><dd class="num">${numero(r.antes.retirado)}</dd></div>
+                <div class="resumo-linha"><dt>Com esta retirada</dt><dd class="num">${numero(r.depois.retirado)} <span class="resumo-de">de ${numero(r.depois.total)}</span></dd></div>
+                ${r.depois.falta > 0
+                    ? html`<div class="resumo-linha destaque"><dt>Ainda vão faltar</dt><dd class="num">${numero(r.depois.falta)}</dd></div>`
+                    : html`<div class="resumo-linha destaque tudo"><dt>Depois desta</dt><dd>tudo retirado</dd></div>`}`}
+            ${blocoCaixas ? html`<div class="separa-caixas">${blocoCaixas}</div>` : ""}
+        </div>`;
 }
 
 function atualizarRetiradaAoVivo() {
     if (!retirada) return;
     const lido = lerRetirada();
     if (!lido) return;
-    const { r } = lido;
+    const { v, r } = lido;
+    if (retirada.carga) {
+        retirada.folha.el.querySelector("#retirada-resumo").innerHTML = String(resumoDaCarga(v, r));
+        if (retirada.tentou) mostrarErrosRetirada(r);
+        return;
+    }
     const multi = r.antes.itens.length > 1;
     retirada.folha.el.querySelector("#retirada-resumo").innerHTML = String(html`
         ${multi
@@ -552,7 +704,8 @@ function salvarRetirada() {
     }
     atualizarRetiradaAoVivo();
     if (!r.ok) {
-        retirada.folha.el.querySelector('#form-retirada [aria-invalid="true"]')?.focus();
+        const el = retirada.folha.el;
+        (el.querySelector('#form-retirada [aria-invalid="true"]') || (retirada.carga ? el.querySelector('[data-acao="carga:adicionar"]') : null))?.focus();
         return;
     }
 
@@ -562,7 +715,8 @@ function salvarRetirada() {
         data: r.dados.data,
         itens: r.dados.itens,
         criadoEm: existente && Number(existente.criadoEm) > 0 ? Number(existente.criadoEm) : Date.now(),
-        ...(r.dados.obs ? { obs: r.dados.obs } : {})
+        ...(r.dados.obs ? { obs: r.dados.obs } : {}),
+        ...(retirada.carga ? { cargas: retirada.carga.linhas.map(linhaParaGravar) } : {})
     };
     retirada.folha.fechar();
 
@@ -576,7 +730,8 @@ function salvarRetirada() {
     }
     const antes = { entregue: v.entregue, entregueEm: v.entregueEm };
     registrarRetirada(v, nova);
-    avisar(r.depois.falta === 0 ? "Retirada registrada: tudo retirado" : `Retirada registrada: ${plural(r.soma, "muda", "mudas")}`, {
+    const caixas = (nova.cargas || []).reduce((s, c) => s + (ehCarregadaEmCaixa(c) ? c.caixas : 0), 0);
+    avisar(r.depois.falta === 0 ? "Retirada registrada: tudo retirado" : `Retirada registrada: ${plural(r.soma, "muda", "mudas")}${caixas ? ` em ${plural(caixas, "caixa", "caixas")}` : ""}`, {
         acao: { rotulo: "Desfazer", aoClicar: () => {
             const atual = vendasPorId().get(vendaId);
             if (atual) apagarRetirada(atual, nova, { restaurar: antes });
@@ -600,6 +755,12 @@ function apagarRetiradaAberta() {
 
 // ---------- cancelar, reativar, excluir ----------
 
+// caixas desta venda que ainda estão com o cliente (e o aluguel em aberto), para avisar antes de cancelar ou excluir
+function caixasDaVenda(v) {
+    const cliente = clientesPorId().get(v.clienteId) || { id: v.clienteId, devolucoes: [] };
+    return aluguelDaVenda(v, situacaoCaixasCliente(estado.vendas, cliente, dataLocal()));
+}
+
 async function pedirCancelamento(v) {
     const nome = nomeDoCliente(v, clientesPorId());
     const sit = situacaoRetiradas(v);
@@ -609,7 +770,10 @@ async function pedirCancelamento(v) {
             : sit.falta === 1 ? "A muda que ainda não saiu volta para o estoque."
             : `As ${numero(sit.falta)} mudas que ainda não saíram voltam para o estoque.`;
         const foram = sit.retirado === 1 ? `A muda que ${nome} já retirou não volta.` : `As ${numero(sit.retirado)} que ${nome} já retirou não voltam.`;
-        texto = `${volta} ${foram} A venda sai dos totais; ela continua no histórico, e dá para reativar depois.`;
+        const cx = caixasDaVenda(v);
+        const caixas = cx.comCliente === 1 ? " A caixa que está com o cliente continua contando aluguel até voltar."
+            : cx.comCliente > 1 ? ` As ${numero(cx.comCliente)} caixas que estão com o cliente continuam contando aluguel até voltarem.` : "";
+        texto = `${volta} ${foram}${caixas} A venda sai dos totais; ela continua no histórico, e dá para reativar depois.`;
     } else {
         texto = `As ${plural(quantidadeVenda(v), "muda", "mudas")} de ${nome} voltam para o estoque e a venda sai dos totais. Ela continua no histórico, e dá para reativar depois.`;
     }
@@ -644,9 +808,13 @@ async function pedirExclusao(v) {
     const nome = nomeDoCliente(v, clientesPorId());
     const pendente = !v.cancelada && entregaVenda(v) === "pendente";
     const ativa = !v.cancelada;
+    const cx = caixasDaVenda(v);
+    const caixas = cx.comCliente === 1 ? "A caixa desta venda que está com o cliente deixa de ser contada, e o aluguel dela também. "
+        : cx.comCliente > 1 ? `As ${numero(cx.comCliente)} caixas desta venda que estão com o cliente deixam de ser contadas, e o aluguel delas também. `
+        : cx.falta > 0 ? `O aluguel de caixas em aberto desta venda (${dinheiro(cx.falta)}) deixa de ser contado. ` : "";
     const ok = await confirmar({
         titulo: "Excluir esta venda do histórico?",
-        texto: html`A venda de <strong>${nome}</strong> sai da lista e dos totais. ${ativa ? "O estoque não volta: para devolver as mudas, cancele a venda em vez de excluir. " : ""}${pendente ? "Atenção: as mudas ainda não foram entregues. " : ""}Fica 30 dias na lixeira, em Mais.`,
+        texto: html`A venda de <strong>${nome}</strong> sai da lista e dos totais. ${ativa ? "O estoque não volta: para devolver as mudas, cancele a venda em vez de excluir. " : ""}${pendente ? "Atenção: as mudas ainda não foram entregues. " : ""}${caixas}Fica 30 dias na lixeira, em Mais.`,
         rotuloOk: "Excluir do histórico", rotuloCancelar: "Voltar", perigo: true
     });
     if (!ok) return false;
@@ -701,7 +869,8 @@ export const eventos = {
         "venda:retirada-ao-vivo": () => atualizarRetiradaAoVivo()
     },
     mudancas: {
-        "vendas:mes": el => { mes = el.value; assinaturaMeses = ""; limite = POR_PAGINA; desenharFiltros(); desenharLista(); }
+        "vendas:mes": el => { mes = el.value; assinaturaMeses = ""; limite = POR_PAGINA; desenharFiltros(); desenharLista(); },
+        "venda:retirada-ao-vivo": () => atualizarRetiradaAoVivo()
     },
     envios: {
         "venda:receber-salvar": salvarRecebimento,

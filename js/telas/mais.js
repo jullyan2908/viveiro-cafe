@@ -1,6 +1,6 @@
 // Tela Mais: conta, backup, Excel, lixeira e a zona de perigo.
 
-import { html, plural } from "../util.js";
+import { html, plural, dataLocal } from "../util.js";
 import { abrirFolha, avisar, confirmar, confirmarDigitando, estadoVazio, icone } from "../ui.js";
 import { estado, clientesPorId, itensNaLixeira, haPendencia, tudoCarregado } from "../estado.js";
 import { diasRestantesLixeira, itensDaVenda, resumoItens, nomeDoCliente, situacaoBackup } from "../regras.js";
@@ -233,7 +233,7 @@ async function exportarExcel() {
     const XLSX = globalThis.XLSX;
     if (!XLSX) { avisar("A biblioteca de planilhas não carregou. Recarregue o app e tente de novo.", { tipo: "erro" }); return; }
     try {
-        const bytes = gerarXlsx(XLSX, { clientes: estado.clientes, estoque: estado.estoque, vendas: estado.vendas });
+        const bytes = gerarXlsx(XLSX, { clientes: estado.clientes, estoque: estado.estoque, vendas: estado.vendas, caixas: estado.meta?.caixas || null, hoje: dataLocal() });
         const resultado = await entregarArquivo({ nome: nomeArquivoExcel(), tipo: MIME_XLSX, conteudo: bytes, titulo: "Planilha do Viveiro Café" });
         if (resultado === "cancelado") return;
         avisar(resultado === "baixado" ? "Planilha baixada: procure em Downloads" : "Planilha salva");

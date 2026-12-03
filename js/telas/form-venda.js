@@ -1,11 +1,13 @@
 // Formulário de venda: novo e editar. Uma venda pode ter várias variedades.
 
-import { html, raw, dinheiro, numero, plural, dataLocal, numeroParaCampo, precoParaCampo, contem } from "../util.js";
+import { html, raw, dinheiro, numero, plural, dataLocal, numeroParaCampo, precoParaCampo, contem, paraInteiro, novoId } from "../util.js";
 import { abrirFolha, campo, mostrarErro, avisar, estadoVazio, icone } from "../ui.js";
-import { estado, clientesAtivos, clientesPorId, estoqueAtivo, estoquePorId } from "../estado.js";
+import { estado, clientesAtivos, clientesPorId, estoqueAtivo, estoquePorId, configDeCaixas } from "../estado.js";
 import { validarVenda, itensDaVenda, pagoVenda, retiradasDaVenda, entregaVenda, situacaoRetiradas, chaveItem } from "../regras.js";
 import { registrarVenda, editarVenda } from "../db.js";
 import { abrirFormCliente } from "./form-cliente.js";
+import { usaCaixas, ehCarregadaEmCaixa } from "../caixas.js";
+import { htmlListaCarga, definirCargaAtual, linhaParaGravar } from "./caixas.js";
 
 const CHAVE_JA_ENTREGUE = "viveiro_ja_entregue";
 
@@ -44,8 +46,13 @@ export function abrirFormVenda({ venda = null, clienteId = "", clienteNome = "" 
         retirada: venda?.retirada || "",
         jaEntregue: editando ? entregaVenda(venda) === "entregue" : lembrarEntrega(),
         tentou: false,
-        folha: null
+        folha: null,
+        carga: null
     };
+    // levou na hora e em caixas do viveiro: as caixas vão junto com a venda (o aluguel é à parte)
+    if (!editando && usaCaixas(configDeCaixas())) {
+        form.carga = { linhas: [], soCaixas: true, produtos: produtosDaVenda, extraNoViveiro: new Map(), aoMudar: redesenharCargaVenda };
+    }
 
     if (editando) {
         itensDaVenda(venda).forEach(i => form.itens.push({
@@ -64,9 +71,58 @@ export function abrirFormVenda({ venda = null, clienteId = "", clienteNome = "" 
         classe: "folha-venda",
         corpo: corpoDoFormulario(),
         rodape: html`<button type="submit" form="form-venda" class="botao principal largo">${editando ? "Salvar alterações" : "Registrar venda"}</button>`,
-        aoFechar: () => { form = null; if (seletor) seletor.fechar(); }
+        aoFechar: () => { form = null; definirCargaAtual(null); if (seletor) seletor.fechar(); }
     });
+    definirCargaAtual(form.carga);
     atualizarResumo();
+}
+
+// variedades e quantidades já escolhidas na venda (para as caixas de quem levou na hora)
+function produtosDaVenda() {
+    if (!form) return [];
+    lerModelo();
+    const m = new Map();
+    form.itens.forEach(it => {
+        const p = estoquePorId().get(it.produtoId);
+        const q = paraInteiro(it.quantidade);
+        if (!p || !Number.isFinite(q) || q < 1) return;
+        const chave = chaveItem({ produtoId: p.id });
+        const atual = m.get(chave);
+        if (atual) atual.falta += q;
+        else m.set(chave, { chave, produtoId: p.id, produto: p.nome, falta: q });
+    });
+    return [...m.values()];
+}
+
+function redesenharCargaVenda() {
+    if (!form?.carga) return;
+    const area = form.folha.el.querySelector("#venda-carga-lista");
+    if (area) area.innerHTML = String(htmlListaCarga(form.carga));
+    const erro = form.folha.el.querySelector("#venda-carga-erro");
+    if (erro) erro.textContent = "";
+}
+
+// confere as caixas contra as mudas da venda e monta a retirada (o que não foi em caixas foi a granel)
+function retiradaDaVendaComCaixas(dados) {
+    const linhas = form.carga.linhas;
+    const itens = dados.itens.map(i => ({ produtoId: i.produtoId ?? null, produto: i.produto, quantidade: Number(i.quantidade) }));
+    const porChave = new Map(itens.map(i => [chaveItem(i), i]));
+    const emCaixas = new Map();
+    for (const c of linhas) {
+        const k = chaveItem(c);
+        if (!porChave.has(k)) return { erro: `As caixas de ${c.produto} são de uma variedade que não está mais na venda. Confira as caixas.` };
+        emCaixas.set(k, (emCaixas.get(k) || 0) + Number(c.quantidade));
+    }
+    for (const [k, q] of emCaixas) {
+        const item = porChave.get(k);
+        if (q > item.quantidade) return { erro: `Há ${numero(q)} mudas de ${item.produto} em caixas, mas a venda tem ${numero(item.quantidade)}. Confira as caixas.` };
+    }
+    const cargas = linhas.filter(ehCarregadaEmCaixa).map(linhaParaGravar);
+    itens.forEach(i => {
+        const resto = i.quantidade - (emCaixas.get(chaveItem(i)) || 0);
+        if (resto > 0) cargas.push({ tipoId: null, produtoId: i.produtoId, produto: i.produto, quantidade: resto });
+    });
+    return { retirada: { id: novoId(), data: dados.data, itens, cargas, criadoEm: Date.now() } };
 }
 
 // ---------- HTML ----------
@@ -142,7 +198,15 @@ function corpoDoFormulario() {
                         <label class="marcar">
                             <input type="checkbox" id="venda-ja-entregue" data-mudanca="venda:entrega" ${raw(form.jaEntregue ? "checked" : "")}>
                             <span>O cliente já levou as mudas</span>
-                        </label>`}
+                        </label>
+                        ${form.carga ? html`
+                            <div id="venda-carga-grupo" class="carga-venda"${raw(form.jaEntregue ? "" : " hidden")}>
+                                <p class="rotulo-grupo">Foi em caixas?</p>
+                                <div id="venda-carga-lista">${htmlListaCarga(form.carga)}</div>
+                                <p class="erro-campo" id="venda-carga-erro" role="alert"></p>
+                                <button type="button" class="botao secundario largo" data-acao="carga:adicionar">${icone("engradado", 20)} Adicionar caixas</button>
+                                <p class="dica">O que não for em caixas conta como a granel. O aluguel das caixas é cobrado à parte.</p>
+                            </div>` : ""}`}
                     <div id="venda-retirada-grupo"${raw(form.jaEntregue ? " hidden" : "")}>
                         ${campo({ id: "venda-retirada", rotulo: "Retirada ou entrega prevista", tipo: "date", valor: form.retirada, dica: "Opcional. Ajuda a lembrar quando entregar.", extra: 'data-mudanca="venda:campo" data-parte="retirada"' })}
                     </div>`}
@@ -245,11 +309,21 @@ function salvar() {
 
     const nomeCliente = nomeDoClienteEscolhido();
     const dados = { ...r.dados, clienteNome: nomeCliente };
+    let retiradas = null;
+    if (!form.editando && form.jaEntregue && form.carga?.linhas.length) {
+        const m = retiradaDaVendaComCaixas(dados);
+        if (m.erro) {
+            const area = form.folha.el.querySelector("#venda-carga-erro");
+            if (area) { area.textContent = m.erro; area.scrollIntoView({ block: "center" }); }
+            return;
+        }
+        retiradas = [m.retirada];
+    }
     if (form.editando) {
         editarVenda(form.venda, dados);
         avisar("Venda atualizada");
     } else {
-        registrarVenda({ ...dados, entregue: form.jaEntregue });
+        registrarVenda({ ...dados, entregue: form.jaEntregue, ...(retiradas ? { retiradas } : {}) });
         try { localStorage.setItem(CHAVE_JA_ENTREGUE, form.jaEntregue ? "1" : "0"); } catch (e) { /* sem armazenamento local */ }
         avisar("Venda registrada");
     }
@@ -355,6 +429,8 @@ export const eventos = {
         "venda:entrega": el => {
             const grupo = form?.folha.el.querySelector("#venda-retirada-grupo");
             if (grupo) grupo.hidden = el.checked;
+            const caixas = form?.folha.el.querySelector("#venda-carga-grupo");
+            if (caixas) caixas.hidden = !el.checked;
             atualizarResumo();
         }
     },

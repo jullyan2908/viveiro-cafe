@@ -6,8 +6,10 @@ import { estado, estoqueAtivo, estoquePorId, ajustesDe, vendasVisiveis } from ".
 import { minimoDe, situacaoEstoque, nomeDuplicado, calcularAjuste, itensDaVenda, aRetirarPorProduto } from "../regras.js";
 import { criarVariedade, editarVariedade, ajustarEstoque, enviarParaLixeira, restaurarDaLixeira } from "../db.js";
 import { MINIMO_PADRAO } from "../config.js";
+import { htmlVistaCaixas } from "./caixas.js";
 
 let busca = "";
+let vista = "mudas";   // "mudas" | "caixas" (as caixas emprestadas aos clientes)
 
 // ---------- peças compartilhadas (o painel também usa) ----------
 
@@ -45,18 +47,46 @@ export const tela = {
     icone: "muda",
     entrar(raizEl) {
         raizEl.innerHTML = String(html`
-            <div class="barra-acoes">
-                <div class="busca">
-                    ${icone("buscar", 20)}
-                    <input type="search" id="estoque-busca" placeholder="Buscar" aria-label="Buscar variedade" autocomplete="off" value="${busca}" data-entrada="estoque:buscar">
-                </div>
-                <button type="button" class="botao principal" data-acao="estoque:nova">${icone("adicionar", 20)} Nova variedade</button>
+            <div class="alternador" role="group" aria-label="O que mostrar">
+                <button type="button" data-acao="estoque:vista" data-vista="mudas" aria-pressed="${vista === "mudas" ? "true" : "false"}">${icone("muda", 20)} Mudas</button>
+                <button type="button" data-acao="estoque:vista" data-vista="caixas" aria-pressed="${vista === "caixas" ? "true" : "false"}">${icone("engradado", 20)} Caixas</button>
             </div>
-            <div id="estoque-lista"></div>`);
-        desenharLista();
+            <div id="estoque-vista"></div>`);
+        montarVista();
     },
-    atualizar() { desenharLista(); }
+    atualizar() {
+        if (vista === "caixas") desenharCaixas();
+        else desenharLista();
+    },
+    // o painel pode abrir direto nas caixas
+    filtrarPor(f) { vista = f === "caixas" ? "caixas" : "mudas"; }
 };
+
+function montarVista() {
+    const area = document.getElementById("estoque-vista");
+    if (!area) return;
+    document.querySelectorAll('.alternador [data-acao="estoque:vista"]').forEach(b => b.setAttribute("aria-pressed", b.dataset.vista === vista ? "true" : "false"));
+    if (vista === "caixas") {
+        area.innerHTML = '<div id="estoque-caixas"></div>';
+        desenharCaixas();
+        return;
+    }
+    area.innerHTML = String(html`
+        <div class="barra-acoes">
+            <div class="busca">
+                ${icone("buscar", 20)}
+                <input type="search" id="estoque-busca" placeholder="Buscar" aria-label="Buscar variedade" autocomplete="off" value="${busca}" data-entrada="estoque:buscar">
+            </div>
+            <button type="button" class="botao principal" data-acao="estoque:nova">${icone("adicionar", 20)} Nova variedade</button>
+        </div>
+        <div id="estoque-lista"></div>`);
+    desenharLista();
+}
+
+function desenharCaixas() {
+    const area = document.getElementById("estoque-caixas");
+    if (area) area.innerHTML = String(htmlVistaCaixas());
+}
 
 function linhaDeEstoque(e, escala) {
     const q = Number(e.quantidade) || 0;
@@ -378,6 +408,11 @@ async function pedirExclusao(e) {
 
 export const eventos = {
     cliques: {
+        "estoque:vista": el => {
+            if (vista === el.dataset.vista) return;
+            vista = el.dataset.vista === "caixas" ? "caixas" : "mudas";
+            montarVista();
+        },
         "estoque:nova": () => abrirFormVariedade(),
         "estoque:abrir": el => abrirVariedade(el.dataset.id),
         "estoque:editar": el => { const e = estoquePorId().get(el.dataset.id); if (e) abrirFormVariedade({ variedade: e }); },

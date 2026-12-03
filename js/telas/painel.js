@@ -7,6 +7,7 @@ import { estado, clientesPorId, estoqueAtivo } from "../estado.js";
 import { resumoDoPainel, devedores, estoqueBaixo, situacaoBackup, mensagemCobranca } from "../regras.js";
 import { ultimoBackupMs } from "../db.js";
 import { barraDeEstoque, escalaDoEstoque, chipEstoque, abrirVariedade } from "./estoque.js";
+import { alertasCaixas, aluguelParaReceber, cartaoAluguelPainel } from "./caixas.js";
 
 const LIMITE_DEVEDORES = 5;
 let verTodosDevedores = false;
@@ -67,9 +68,11 @@ function destaque(r) {
     else if (r.aReceber <= 0) situacao = "Tudo o que foi vendido já foi pago.";
     else situacao = `${pct}% do valor vendido já foi pago.`;
 
+    // com aluguel de caixas para receber, deixa claro que este número é só das mudas
+    const temAluguel = aluguelParaReceber().falta > 0;
     return html`
         <section class="destaque-bloco" aria-labelledby="destaque-rotulo">
-            <h2 id="destaque-rotulo" class="destaque-rotulo">A receber</h2>
+            <h2 id="destaque-rotulo" class="destaque-rotulo">${temAluguel ? "A receber das mudas" : "A receber"}</h2>
             <p class="destaque-valor num">${dinheiro(r.aReceber)}</p>
             <div class="progresso" role="img" aria-label="${situacao}"><span style="width:${r.faturamento > 0 ? pct : 0}%"></span></div>
             <p class="destaque-sub">${situacao}</p>
@@ -86,11 +89,12 @@ function destaque(r) {
                 <p class="numero-valor num">${dinheiro(r.recebido)}</p>
                 <p class="numero-unidade">de ${dinheiro(r.faturamento)} vendidos</p>
             </div>
-        </div>`;
+        </div>
+        ${cartaoAluguelPainel()}`;
 }
 
 function atencao(r, baixos) {
-    const itens = [];
+    const itens = [...alertasCaixas()];
     if (r.aEntregar > 0) {
         itens.push({ tom: "laranja", texto: `${r.aEntregar === 1 ? "1 venda" : `${numero(r.aEntregar)} vendas`} para entregar (${plural(r.mudasAEntregar, "muda", "mudas")})`, tela: "vendas", filtro: "a_entregar" });
     }
