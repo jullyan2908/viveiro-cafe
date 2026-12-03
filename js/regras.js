@@ -589,11 +589,14 @@ export function mensagemRetirada(cliente, venda, retirada) {
         .map(i => `${numero(i.quantidade)} ${i.produto || nomes.get(chaveItem(i)) || "mudas"}`)
         .join(", ");
     const dia = ehDataISO(retirada?.data) ? ` em ${retirada.data.slice(8, 10)}/${retirada.data.slice(5, 7)}` : "";
+    // caixas do viveiro que foram junto (o aluguel é cobrado à parte)
+    const caixas = (Array.isArray(retirada?.cargas) ? retirada.cargas : []).reduce((s, c) => s + (c && c.tipoId ? Number(c.caixas) || 0 : 0), 0);
+    const emCaixas = caixas > 0 ? `, em ${plural(caixas, "caixa", "caixas")} do viveiro` : "";
     const sit = situacaoRetiradas(venda);
     const fim = sit.falta > 0
         ? ` Até agora saíram ${numero(sit.retirado)} de ${numero(sit.total)} mudas; faltam ${numero(sit.falta)}.`
         : ` Com ela, as ${numero(sit.total)} mudas foram todas retiradas. Obrigado!`;
-    return `Olá${nome ? ", " + nome : ""}! Registrei a retirada de ${saiu}${dia}.${fim}`;
+    return `Olá${nome ? ", " + nome : ""}! Registrei a retirada de ${saiu}${dia}${emCaixas}.${fim}`;
 }
 
 export function mensagemOla(cliente) {

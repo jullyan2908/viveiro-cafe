@@ -6,6 +6,7 @@
 
 import { novoId, idValido, urlSegura, ehDataISO, arred, dataLocal, plural } from "./util.js";
 import { normalizarViveiro } from "./comprovante.js";
+import { configCaixas } from "./caixas.js";
 
 export const VERSAO_BACKUP = 2;
 
@@ -22,13 +23,16 @@ function limpar(item) {
     return out;
 }
 
-export function montarBackup({ clientes = [], estoque = [], vendas = [], ajustes = [], viveiro = null }, agora = new Date()) {
+// caixas: o que está em meta/app.caixas (tipos de caixa e aviso)
+export function montarBackup({ clientes = [], estoque = [], vendas = [], ajustes = [], viveiro = null, caixas = null }, agora = new Date()) {
     const dadosViveiro = normalizarViveiro(viveiro);
+    const dadosCaixas = normalizarCaixas(caixas);
     return {
         app: "viveiro-cafe",
         versao: VERSAO_BACKUP,
         geradoEm: agora.toISOString(),
         ...(dadosViveiro.nome ? { viveiro: dadosViveiro } : {}),
+        ...(dadosCaixas ? { caixas: dadosCaixas } : {}),
         clientes: clientes.map(limpar),
         estoque: estoque.map(limpar),
         vendas: vendas.map(limpar),
@@ -59,6 +63,79 @@ function camposLixeira(item, destino, { agora, renovarLixeira }) {
     }
 }
 
+// tipos de caixa e aviso (null se não houver nenhum tipo)
+function normalizarCaixas(bruto) {
+    if (!ehObjeto(bruto)) return null;
+    const cfg = configCaixas({ caixas: bruto });
+    const tipos = cfg.tipos.filter(t => idValido(t.id)).map(t => {
+        const out = { id: t.id, cabe: Math.min(t.cabe, 10000), total: t.total, totalEm: t.totalEm, aluguelDia: t.aluguelDia, criadoEm: t.criadoEm };
+        if (t.removido) out.removido = true;
+        return out;
+    });
+    return tipos.length ? { tipos, avisoDias: cfg.avisoDias } : null;
+}
+
+// o que foi em cada caminhão: caixas de cada tamanho e a granel
+function normalizarCargas(lista, refProduto) {
+    if (!Array.isArray(lista)) return [];
+    const cargas = [];
+    lista.forEach(c => {
+        if (!ehObjeto(c)) return;
+        const quantidade = Number(c.quantidade);
+        if (!Number.isInteger(quantidade) || quantidade < 1) return;
+        const item = { tipoId: null, produtoId: refProduto(c.produtoId), quantidade };
+        const produto = corta(c.produto, 200);
+        if (produto) item.produto = produto;
+        if (c.tipoId !== null && c.tipoId !== undefined) {
+            const caixas = Number(c.caixas);
+            const cabe = Number(c.cabe);
+            if (typeof c.tipoId !== "string" || !idValido(c.tipoId) || !Number.isInteger(caixas) || caixas < 1 || !Number.isInteger(cabe) || cabe < 1) return;
+            item.tipoId = c.tipoId;
+            item.cabe = cabe;
+            item.aluguelDia = arred(Math.max(0, Number(c.aluguelDia) || 0));
+            item.caixas = caixas;
+        }
+        cargas.push(item);
+    });
+    return cargas;
+}
+
+// caixas que voltaram de um cliente
+function normalizarDevolucoes(lista, agora) {
+    if (!Array.isArray(lista)) return [];
+    const ids = new Set();
+    const saida = [];
+    lista.forEach(d => {
+        if (!ehObjeto(d) || !ehDataISO(d.data) || !Array.isArray(d.itens)) return;
+        const itens = [];
+        d.itens.forEach(i => {
+            if (!ehObjeto(i) || typeof i.tipoId !== "string" || !idValido(i.tipoId)) return;
+            const caixas = Number(i.caixas);
+            if (!Number.isInteger(caixas) || caixas < 1) return;
+            const quebradas = Number(i.quebradas);
+            itens.push({ tipoId: i.tipoId, caixas, quebradas: Number.isInteger(quebradas) && quebradas > 0 ? Math.min(quebradas, caixas) : 0 });
+        });
+        if (!itens.length) return;
+        let id = typeof d.id === "string" && idValido(d.id) ? d.id : novoId();
+        while (ids.has(id)) id = novoId();
+        ids.add(id);
+        const out = { id, data: d.data, itens, criadoEm: Number(d.criadoEm) > 0 ? Number(d.criadoEm) : agora };
+        const recebido = Number(d.recebido);
+        if (Number.isFinite(recebido) && recebido > 0) {
+            out.recebido = arred(recebido);
+            // de quais vendas saiu o aluguel recebido na devolução (para desfazer certo se apagar a devolução)
+            const pagamentos = (Array.isArray(d.pagamentos) ? d.pagamentos : [])
+                .filter(x => ehObjeto(x) && typeof x.vendaId === "string" && idValido(x.vendaId) && Number.isFinite(Number(x.valor)) && Number(x.valor) > 0)
+                .map(x => ({ vendaId: x.vendaId, valor: arred(Number(x.valor)) }));
+            if (pagamentos.length) out.pagamentos = pagamentos;
+        }
+        const obs = corta(d.obs, 120);
+        if (obs) out.obs = obs;
+        saida.push(out);
+    });
+    return saida;
+}
+
 // entrada: objeto lido do arquivo (qualquer coisa, inclusive lixo)
 // devolve { ok, erro?, versao, clientes, estoque, vendas, ajustes, descartados, avisos, contagem }
 // retiradas de uma venda (caminhões que levaram parte das mudas); as inválidas ficam de fora
@@ -86,6 +163,8 @@ function normalizarRetiradas(lista, refProduto, agora) {
         const saida = { id, data: r.data, itens, criadoEm: Number(r.criadoEm) > 0 ? Number(r.criadoEm) : agora };
         const obs = corta(r.obs, 120);
         if (obs) saida.obs = obs;
+        const cargas = normalizarCargas(r.cargas, refProduto);
+        if (cargas.length) saida.cargas = cargas;
         retiradas.push(saida);
     });
     return { retiradas, ignoradas };
@@ -147,6 +226,8 @@ export function normalizarBackup(entrada, { agora = Date.now(), renovarLixeira =
         };
         const doc = corta(c.documento, 20);
         if (doc) out.documento = doc;
+        const devolucoes = normalizarDevolucoes(c.devolucoes, agora);
+        if (devolucoes.length) out.devolucoes = devolucoes;
         const url = urlSegura(c.contratoUrl);
         if (url) {
             out.contratoUrl = url;
@@ -231,6 +312,8 @@ export function normalizarBackup(entrada, { agora = Date.now(), renovarLixeira =
             out.cancelada = true;
             out.canceladaEm = Number(v.canceladaEm) > 0 ? Number(v.canceladaEm) : agora;
         }
+        const aluguelPago = Number(v.aluguelPago);
+        if (Number.isFinite(aluguelPago) && aluguelPago > 0) out.aluguelPago = arred(aluguelPago);
         const { retiradas, ignoradas } = normalizarRetiradas(v.retiradas, refProduto, agora);
         if (retiradas.length) out.retiradas = retiradas;
         if (ignoradas) avisos.push(`${plural(ignoradas, "retirada incompleta foi ignorada", "retiradas incompletas foram ignoradas")} na venda de ${nomeCliente || "um cliente"}.`);
@@ -264,10 +347,12 @@ export function normalizarBackup(entrada, { agora = Date.now(), renovarLixeira =
     });
 
     const viveiro = normalizarViveiro(entrada.viveiro);
+    const caixas = normalizarCaixas(entrada.caixas);
     return {
         ok: true,
         versao,
         ...(viveiro.nome ? { viveiro } : {}),
+        ...(caixas ? { caixas } : {}),
         clientes, estoque, vendas, ajustes,
         descartados,
         avisos,

@@ -3,7 +3,7 @@
 //
 //   usuarios/{uid}/clientes/{id}   usuarios/{uid}/estoque/{id}
 //   usuarios/{uid}/vendas/{id}     usuarios/{uid}/ajustes/{id}
-//   usuarios/{uid}/meta/app        (migrado, ultimoBackup)
+//   usuarios/{uid}/meta/app        (migrado, ultimoBackup, viveiro, caixas)
 //   usuarios/{uid}/viveiro/dados   (formato ANTIGO — só lido na migração, nunca alterado)
 //
 // Regras desta camada:
@@ -229,13 +229,16 @@ function aplicarDeltasDeEstoque(lote, deltas) {
 }
 
 // dados já validados por validarVenda()
-export function registrarVenda({ clienteId, clienteNome, itens, valorPago, data, retirada, entregue }) {
+// retiradas: quando o cliente já levou as mudas em caixas, a venda nasce com a retirada (e as caixas) registrada
+export function registrarVenda({ clienteId, clienteNome, itens, valorPago, data, retirada, entregue, retiradas = null }) {
     const lote = firestore.batch();
     const r = colecao("vendas").doc();
     const agora = agoraMs();
-    const venda = { clienteId, clienteNome: clienteNome || "", itens, valorPago, data, entregue: !!entregue, criadoEm: agora };
+    const levou = retiradas && retiradas.length ? entregaVenda({ itens, retiradas }) === "entregue" : !!entregue;
+    const venda = { clienteId, clienteNome: clienteNome || "", itens, valorPago, data, entregue: levou, criadoEm: agora };
+    if (retiradas && retiradas.length) venda.retiradas = retiradas;
     if (retirada) venda.retirada = retirada;
-    if (entregue) venda.entregueEm = agora;
+    if (levou) venda.entregueEm = agora;
     lote.set(r, venda);
     aplicarDeltasDeEstoque(lote, deltaEstoque([], itens));
     enviar(lote);
@@ -332,6 +335,38 @@ export function substituirRetirada(venda, antiga, nova) {
     const depois = { ...venda, retiradas: retiradasDaVenda(venda).filter(r => r.id !== antiga.id).concat([nova]) };
     lote.update(ref, { retiradas: FV().arrayRemove(antiga) });
     lote.update(ref, { retiradas: FV().arrayUnion(nova), ...camposDeEntrega(depois) });
+    enviar(lote);
+}
+
+// ----- caixas emprestadas (devolução e aluguel) -----
+// A devolução fica no cliente (as caixas voltam do cliente, não de uma venda).
+// O aluguel recebido fica em cada venda (aluguelPago), separado do valor das mudas.
+// pagamentos: [{ vendaId, valor }]
+
+export function registrarDevolucao(cliente, devolucao, pagamentos = []) {
+    const lote = firestore.batch();
+    lote.update(documento("clientes", cliente.id), { devolucoes: FV().arrayUnion(devolucao) });
+    pagamentos.forEach(p => { if (p.valor) lote.update(documento("vendas", p.vendaId), { aluguelPago: FV().increment(p.valor) }); });
+    enviar(lote);
+}
+
+export function apagarDevolucao(cliente, devolucao, pagamentos = []) {
+    const lote = firestore.batch();
+    lote.update(documento("clientes", cliente.id), { devolucoes: FV().arrayRemove(devolucao) });
+    pagamentos.forEach(p => { if (p.valor) lote.update(documento("vendas", p.vendaId), { aluguelPago: FV().increment(-p.valor) }); });
+    enviar(lote);
+}
+
+export function receberAluguel(pagamentos) {
+    const lote = firestore.batch();
+    pagamentos.forEach(p => { if (p.valor) lote.update(documento("vendas", p.vendaId), { aluguelPago: FV().increment(p.valor) }); });
+    enviar(lote);
+}
+
+// tipos de caixa e aviso, dentro do meta/app
+export function salvarConfigCaixas(dados) {
+    const lote = firestore.batch();
+    lote.set(docMeta(), { caixas: dados }, { merge: true });
     enviar(lote);
 }
 
@@ -489,8 +524,9 @@ export async function restaurarBackup(norm, aoProgresso) {
         const existentes = await idsNoServidor(nome);
         existentes.filter(id => !novos[nome].has(id)).forEach(id => operacoes.push({ tipo: "apagar", ref: documento(nome, id) }));
     }
-    // dados do viveiro do backup (cabeçalho do comprovante), sem mexer no resto do meta/app
+    // dados do viveiro (cabeçalho do comprovante) e tipos de caixa do backup, sem mexer no resto do meta/app
     if (norm.viveiro) operacoes.push({ tipo: "gravar", ref: docMeta(), dados: { viveiro: norm.viveiro }, opcoes: { merge: true } });
+    if (norm.caixas) operacoes.push({ tipo: "gravar", ref: docMeta(), dados: { caixas: norm.caixas }, opcoes: { merge: true } });
     await executarOperacoes(operacoes, aoProgresso);
 }
 

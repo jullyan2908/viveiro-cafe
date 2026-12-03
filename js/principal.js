@@ -23,6 +23,7 @@ import * as mais from "./telas/mais.js";
 import * as formCliente from "./telas/form-cliente.js";
 import * as formVenda from "./telas/form-venda.js";
 import * as comprovante from "./telas/comprovante.js";
+import * as caixas from "./telas/caixas.js";
 
 const ABAS = [painel.tela, estoque.tela, vendas.tela, clientes.tela, mais.tela];
 const POR_ID = Object.fromEntries(ABAS.map(t => [t.id, t]));
@@ -301,6 +302,7 @@ function irParaAba(id, { filtro, rolar = true } = {}) {
     const tela = POR_ID[id];
     if (!tela) return;
     if (id === "vendas" && filtro !== undefined) vendas.tela.filtrarPor(filtro || "todas");
+    if (id === "estoque" && filtro !== undefined) estoque.tela.filtrarPor(filtro);
     abaAtual = id;
     document.querySelectorAll(".aba").forEach(b => {
         if (b.dataset.tela === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
@@ -428,7 +430,7 @@ definirTratadorFalha(erro => {
 // ---------- ligações ----------
 
 function juntar(chave) {
-    const fontes = [painel, estoque, vendas, clientes, mais, formCliente, formVenda, comprovante, auth];
+    const fontes = [painel, estoque, vendas, clientes, mais, formCliente, formVenda, comprovante, caixas, auth];
     return Object.assign({}, ...fontes.map(m => (m.eventos && m.eventos[chave]) || {}));
 }
 

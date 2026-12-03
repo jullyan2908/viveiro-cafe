@@ -28,6 +28,7 @@ const ICONES = {
     check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
     direita: '<path d="m9 5 7 7-7 7"/>',
     caixa: '<path d="M3.5 8 12 4l8.5 4v8.5L12 20.5l-8.5-4V8Z"/><path d="m3.5 8 8.5 4 8.5-4M12 12v8.5"/>',
+    engradado: '<path d="M3.5 7.5h17v12h-17z"/><path d="M3.5 12.5h17M9.5 10h5"/>',
     moeda: '<circle cx="12" cy="12" r="9"/><path d="M14.8 9.2c-.5-.9-1.5-1.4-2.8-1.4-1.6 0-2.7.8-2.7 2 0 3 5.8 1.4 5.8 4.2 0 1.2-1.2 2.2-3 2.2-1.4 0-2.5-.6-3-1.6M12 6.5v1.3M12 16.2v1.3"/>',
     etiqueta: '<path d="M3.5 12.5V4.5h8l9 9-8 8-9-9Z"/><circle cx="8" cy="9" r="1.3" fill="currentColor" stroke="none"/>',
     sair: '<path d="M10 4.5H5.5v15H10M14 8l4 4-4 4M18 12H9"/>',

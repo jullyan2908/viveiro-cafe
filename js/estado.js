@@ -3,7 +3,8 @@
 // mais um aviso para a tela redesenhar quando algo muda.
 // ======================================
 
-import { ordenarPorNome, comparar } from "./util.js";
+import { ordenarPorNome, comparar, dataLocal } from "./util.js";
+import { configCaixas, estoqueCaixas } from "./caixas.js";
 
 export const COLECOES = ["clientes", "estoque", "vendas", "ajustes"];
 
@@ -83,6 +84,13 @@ export const vendasPorId = () => memo("vendasPorId", () => new Map(estado.vendas
 export const clientesAtivos = () => memo("clientesAtivos", () => ordenarPorNome(estado.clientes.filter(c => !c.removido)));
 export const estoqueAtivo = () => memo("estoqueAtivo", () => ordenarPorNome(estado.estoque.filter(e => !e.removido)));
 export const vendasVisiveis = () => memo("vendasVisiveis", () => estado.vendas.filter(v => !v.removido));
+
+// caixas: tipos, quantas estão no viveiro, quem está com quantas e o aluguel (o dia entra na chave)
+export const configDeCaixas = () => memo("configCaixas", () => configCaixas(estado.meta));
+export const caixasDoViveiro = () => {
+    const hoje = dataLocal();
+    return memo("caixas:" + hoje, () => estoqueCaixas(configDeCaixas(), estado.vendas, estado.clientes, hoje));
+};
 
 // histórico de ajustes de uma variedade, do mais novo para o mais antigo
 export function ajustesDe(produtoId) {

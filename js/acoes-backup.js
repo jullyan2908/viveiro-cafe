@@ -20,7 +20,8 @@ export async function salvarBackup() {
     try {
         const conteudo = JSON.stringify(montarBackup({
             clientes: estado.clientes, estoque: estado.estoque, vendas: estado.vendas, ajustes: estado.ajustes,
-            viveiro: estado.meta?.viveiro || null
+            viveiro: estado.meta?.viveiro || null,
+            caixas: estado.meta?.caixas || null
         }), null, 2);
         const resultado = await entregarArquivo({
             nome: nomeArquivoBackup(), tipo: MIME_JSON, conteudo, titulo: "Backup do Viveiro Café"
