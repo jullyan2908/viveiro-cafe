@@ -128,3 +128,62 @@ test("retiradas: quanto saiu e quanto falta em Vendas, e uma aba com cada caminh
 test("nome do arquivo", () => {
     assert.equal(nomeArquivoExcel(new Date(2026, 10, 7)), "viveiro-cafe-2026-11-07.xlsx");
 });
+
+test("com caixas: colunas de caixas e aluguel, cada caminhão com o que foi, e a aba Caixas", () => {
+    const CAT = { produtoId: "e1", produto: "Catuaí Vermelho 144" };
+    const MN = { produtoId: "e2", produto: "Mundo Novo 379" };
+    const cx = (cabe, p, caixas) => ({ tipoId: "t" + cabe, cabe, aluguelDia: 1, ...p, caixas, quantidade: caixas * cabe });
+    const gr = (p, quantidade) => ({ tipoId: null, ...p, quantidade });
+    const ret = (id, data, cargas, obs, criadoEm) => ({
+        id, data, criadoEm, ...(obs ? { obs } : {}), cargas,
+        itens: [...cargas.reduce((m, c) => m.set(c.produtoId, { ...(m.get(c.produtoId) || { produtoId: c.produtoId, produto: c.produto, quantidade: 0 }), quantidade: (m.get(c.produtoId)?.quantidade || 0) + c.quantidade }), new Map()).values()]
+    });
+    const venda = {
+        id: "v9", clienteId: "c7", data: "2026-10-20", valorPago: 10000, entregue: false, criadoEm: 1,
+        itens: [{ ...CAT, quantidade: 20000, valor: 22000 }, { ...MN, quantidade: 5000, valor: 6000 }],
+        retiradas: [
+            ret("r1", "2026-10-22", [cx(54, CAT, 50), cx(45, CAT, 30)], "Caminhão do Zé", 1),
+            ret("r2", "2026-10-29", [gr(CAT, 3000)], "", 2),
+            ret("r3", "2026-11-05", [cx(54, CAT, 60), cx(45, MN, 50), gr(MN, 750)], "Placa QRT-2C45", 3),
+            ret("r4", "2026-12-03", [cx(54, CAT, 40), cx(45, CAT, 20), cx(45, MN, 30), gr(MN, 500)], "", 4)
+        ]
+    };
+    const d = {
+        clientes: [{ id: "c7", nome: "Fazenda Santa Rita", telefone: "", cidade: "Pouso Alto",
+            devolucoes: [{ id: "d1", data: "2026-11-07", itens: [{ tipoId: "t54", caixas: 50 }], criadoEm: 5 }] }],
+        estoque: [],
+        vendas: [venda],
+        caixas: { tipos: [{ id: "t54", cabe: 54, total: 300, aluguelDia: 1 }, { id: "t45", cabe: 45, total: 500, aluguelDia: 1 }], avisoDias: 30 },
+        hoje: "2026-12-03"
+    };
+    const wb = lerDeVolta(d);
+    assert.deepEqual([...wb.SheetNames], ["Clientes", "Estoque", "Vendas", "Itens vendidos", "Retiradas", "Caixas"]);
+
+    const c = linhas(wb, "Clientes");
+    assert.deepEqual(c[0].slice(-2), ["Caixas com ele", "Aluguel a receber"]);
+    assert.deepEqual(c[1].slice(-2), [230, 5140]);
+
+    const v = linhas(wb, "Vendas");
+    assert.deepEqual(v[0].slice(-2), ["Aluguel de caixas", "Aluguel recebido"]);
+    assert.deepEqual([v[1][4], v[1][7], ...v[1].slice(-2)], [28000, 18000, 5140, 0], "o aluguel fica fora do valor e do falta receber das mudas");
+
+    const r = linhas(wb, "Retiradas");
+    assert.deepEqual(r[0], ["Data", "Cliente", "Variedade", "Quantidade", "Como foi", "Caixas", "Observação"]);
+    assert.equal(r.length, 1 + 10);
+    assert.deepEqual(r[1].slice(1), ["Fazenda Santa Rita", "Catuaí Vermelho 144", 2700, "50 caixas de 54", 50, "Caminhão do Zé"]);
+    assert.deepEqual(r[3].slice(2, 6).map(x => x ?? ""), ["Catuaí Vermelho 144", 3000, "a granel", ""]);
+
+    const k = linhas(wb, "Caixas");
+    assert.deepEqual(k[0], ["Saída", "Cliente", "Caixa", "Caixas", "Voltou em", "Dias", "Aluguel por caixa por dia", "Aluguel"]);
+    assert.deepEqual(k.slice(1).map(l => l.slice(2)), [
+        ["Caixa de 54", 50, 46333, 16, 1, 800],
+        ["Caixa de 45", 30, "Com o cliente", 42, 1, 1260],
+        ["Caixa de 54", 60, "Com o cliente", 28, 1, 1680],
+        ["Caixa de 45", 50, "Com o cliente", 28, 1, 1400],
+        ["Caixa de 54", 40, "Com o cliente", 0, 1, 0],
+        ["Caixa de 45", 20, "Com o cliente", 0, 1, 0],
+        ["Caixa de 45", 30, "Com o cliente", 0, 1, 0]
+    ]);
+    assert.equal(wb.Sheets["Caixas"].E2.w, "07/11/2026");
+    assert.equal(wb.Sheets["Caixas"].A2.w, "22/10/2026");
+});

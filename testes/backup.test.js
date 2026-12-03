@@ -189,3 +189,69 @@ test("retiradas da venda passam pelo backup e as quebradas ficam de fora", () =>
     const sem = normalizarBackup({ app: "viveiro-cafe", versao: 2, clientes: [], estoque: [], vendas: [{ ...venda, retiradas: undefined }], ajustes: [] });
     assert.equal("retiradas" in sem.vendas[0], false);
 });
+
+test("caixas passam pelo backup: tipos, o que foi em cada caminhão, devoluções e aluguel recebido", () => {
+    const cargas = [
+        { tipoId: "t54", cabe: 54, aluguelDia: 1, produtoId: "e1", produto: "Catuaí", caixas: 40, quantidade: 2160 },
+        { tipoId: null, produtoId: "e1", produto: "Catuaí", quantidade: 500 },
+        { tipoId: "t45", cabe: 45, aluguelDia: 1, produtoId: "e1", caixas: 0, quantidade: 10 },         // caixa sem caixas: fora
+        { tipoId: "t45", cabe: 45, aluguelDia: 1, produtoId: "e1", caixas: 2, quantidade: 1.5 }          // meia muda: fora
+    ];
+    const caixas = {
+        tipos: [
+            { id: "t54", cabe: 54, total: 300, totalEm: 10, aluguelDia: 1, criadoEm: 10 },
+            { id: "t45", cabe: 45, total: 500, totalEm: 10, aluguelDia: 0.8, criadoEm: 10, removido: true },
+            { id: "", cabe: 45, total: 1 },          // sem id: fora
+            { id: "t0", cabe: 0, total: 9 }           // não cabe nada: fora
+        ],
+        avisoDias: 20
+    };
+    const entrada = {
+        app: "viveiro-cafe", versao: 2,
+        clientes: [{
+            id: "c1", nome: "Fazenda Santa Rita",
+            devolucoes: [
+                { id: "d1", data: "2026-11-07", itens: [{ tipoId: "t54", caixas: 10, quebradas: 2 }], recebido: 160, pagamentos: [{ vendaId: "v1", valor: 160 }, { vendaId: "v1", valor: -3 }], criadoEm: 20, obs: " voltou no caminhão do Zé " },
+                { id: "d2", data: "2026-11-09", itens: [{ tipoId: "t54", caixas: 3, quebradas: 9 }], criadoEm: 21 },
+                { id: "d3", data: "ontem", itens: [{ tipoId: "t54", caixas: 1 }] },
+                { id: "d4", data: "2026-11-10", itens: [{ tipoId: "t54", caixas: 0 }] }
+            ]
+        }],
+        estoque: [{ id: "e1", nome: "Catuaí", quantidade: 1000 }],
+        vendas: [{
+            id: "v1", clienteId: "c1", data: "2026-10-20", valorPago: 0, entregue: false, criadoEm: 5, aluguelPago: 160,
+            itens: [{ produtoId: "e1", produto: "Catuaí", quantidade: 5000, valor: 5500 }],
+            retiradas: [{ id: "r1", data: "2026-10-22", itens: [{ produtoId: "e1", produto: "Catuaí", quantidade: 2660 }], cargas, criadoEm: 7 }]
+        }],
+        ajustes: [],
+        caixas
+    };
+    const n = normalizarBackup(entrada, { agora: 1000 });
+    assert.equal(n.ok, true);
+    assert.deepEqual(n.caixas, {
+        tipos: [
+            { id: "t54", cabe: 54, total: 300, totalEm: 10, aluguelDia: 1, criadoEm: 10 },
+            { id: "t45", cabe: 45, total: 500, totalEm: 10, aluguelDia: 0.8, criadoEm: 10, removido: true }
+        ],
+        avisoDias: 20
+    });
+    assert.deepEqual(n.vendas[0].retiradas[0].cargas, [
+        { tipoId: "t54", cabe: 54, aluguelDia: 1, produtoId: "e1", produto: "Catuaí", caixas: 40, quantidade: 2160 },
+        { tipoId: null, produtoId: "e1", produto: "Catuaí", quantidade: 500 }
+    ]);
+    assert.equal(n.vendas[0].aluguelPago, 160);
+    assert.deepEqual(n.clientes[0].devolucoes, [
+        { id: "d1", data: "2026-11-07", itens: [{ tipoId: "t54", caixas: 10, quebradas: 2 }], criadoEm: 20, recebido: 160, pagamentos: [{ vendaId: "v1", valor: 160 }], obs: "voltou no caminhão do Zé" },
+        { id: "d2", data: "2026-11-09", itens: [{ tipoId: "t54", caixas: 3, quebradas: 3 }], criadoEm: 21 }
+    ]);
+
+    // ida e volta: o backup montado de novo dá o mesmo
+    const b = montarBackup({ clientes: n.clientes, estoque: n.estoque, vendas: n.vendas, ajustes: [], caixas: n.caixas }, new Date(2026, 11, 3));
+    const n2 = normalizarBackup(JSON.parse(JSON.stringify(b)), { agora: 1000 });
+    assert.deepEqual(n2.caixas, n.caixas);
+    assert.deepEqual(n2.vendas[0].retiradas, n.vendas[0].retiradas);
+    assert.deepEqual(n2.clientes[0].devolucoes, n.clientes[0].devolucoes);
+    assert.equal(n2.vendas[0].aluguelPago, 160);
+    // sem caixas: o backup nem ganha o campo
+    assert.equal("caixas" in montarBackup({ clientes: [], estoque: [], vendas: [], ajustes: [] }), false);
+});
