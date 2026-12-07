@@ -1,6 +1,28 @@
-# Viveiro Café — versão 2.3
+# Viveiro Café — versão 2.4
 
 App de estoque, clientes e vendas das mudas de café. Funciona no celular e no computador, instala como aplicativo e continua funcionando sem internet.
+
+## Novidade da 2.4: alugar só as caixas, sem mudas
+
+Para quem aluga as caixas sem comprar mudas.
+
+- **Onde lançar:** toque em **Alugar caixas**, na ficha do cliente ou em Estoque → Caixas. Informe quantas caixas de cada tamanho, a data e, se quiser, uma observação (a placa do caminhão, por exemplo). Confira o resumo e toque em **Registrar aluguel**.
+- **Como conta:** igual às caixas que vão com mudas: o aluguel por dia dos Ajustes das caixas, com no mínimo 1 diária. Na devolução, as caixas mais velhas voltam primeiro, venham de venda ou de aluguel. O aluguel se recebe pelo **Receber aluguel** da ficha do cliente, ou marcando "Recebi esse aluguel agora" na devolução.
+- **Onde aparece:** na ficha do cliente, na lista **Caixas alugadas** (dá para apagar um aluguel lançado errado); em Estoque → Caixas e no Painel, nas caixas com clientes e no aluguel a receber; no Excel, na aba Caixas, com a origem "Só caixas". Não aparece em Vendas e não mexe no estoque de mudas.
+
+### Como atualizar (quem já usa a 2.0, a 2.1, a 2.2 ou a 2.3)
+
+O pacote da 2.4 traz só os arquivos que mudaram desde a 2.0, inclusive os da 2.1, da 2.2 e da 2.3, nas mesmas pastas. Serve para quem está em qualquer uma delas. O seu `js/config.js` (dados do Firebase) não vem nele e fica como está.
+
+1. Suba os arquivos do pacote por cima dos atuais, no mesmo lugar onde o app está publicado, mantendo as pastas (`js/`, `js/telas/`, `css/`, `vendor/`, `testes/`…). No GitHub: Add file → Upload files, arraste o conteúdo da pasta e confirme em Commit changes.
+2. Abra o app em cada aparelho e toque em **Atualizar** quando aparecer "Nova versão disponível". Se não aparecer, feche o app por completo (tire da lista de apps abertos) e abra de novo; às vezes é preciso repetir uma vez. Em **Mais**, no fim da tela, confira se aparece a versão 2.4.0.
+3. Não precisa mexer nas regras do Firestore nem refazer a migração.
+
+> Atualize todos os aparelhos. Um aparelho com versão anterior não mostra as caixas (nem as alugadas sem mudas) e, se alguém corrigir por ele uma retirada que foi em caixas, as caixas daquela retirada se perdem.
+
+## Novidade da 2.3.1: caixa que volta no mesmo dia paga 1 diária
+
+Cada caixa paga no mínimo 1 diária. Se sai e volta no mesmo dia, conta 1 diária (antes, não contava). O resto continua igual: conta 1 diária a cada dia que vira, e na devolução as caixas mais velhas voltam primeiro. A regra vale também para as devoluções já lançadas.
 
 ## Novidade da 2.3: caixas emprestadas
 
@@ -9,7 +31,7 @@ Para controlar as caixas que vão com as mudas: quantas você tem, onde estão, 
 - **Primeiro passo:** em **Estoque → Caixas**, toque em **Cadastrar caixas** e informe cada tipo de caixa: quantas mudas cabem (54, 45…), quantas você tem e o aluguel por dia (por exemplo, R$ 1,00). Ali também dá para escolher depois de quantos dias o app avisa que as caixas estão paradas com o cliente (30, se não mudar).
 - **No caminhão:** em **Registrar retirada**, toque em **Adicionar ao caminhão** para cada parte da carga: caixas de 54, caixas de 45 ou a granel, de cada variedade. As mudas já vêm calculadas (40 caixas × 54 = 2.160); se alguma caixa foi com menos, é só mudar. **Levou o resto a granel** completa o que faltar. Um mesmo caminhão pode levar caixas dos dois tamanhos, variedades diferentes e mudas a granel.
 - **Cliente que leva na hora:** em **Nova venda**, marque "O cliente já levou as mudas" e, se foi em caixas, toque em **Adicionar caixas**. O que não for em caixas conta como a granel.
-- **Aluguel por dia, à parte:** cada caixa conta o aluguel por dia do dia em que sai até o dia em que volta (no mesmo dia, não conta). O aluguel **não entra** no total das mudas nem no que falta receber das mudas: ele tem o seu próprio **Receber aluguel**, na venda e no cliente.
+- **Aluguel por dia, à parte:** cada caixa conta o aluguel por dia do dia em que sai até o dia em que volta, 1 diária a cada dia que vira; se volta no mesmo dia, conta 1 diária. O aluguel **não entra** no total das mudas nem no que falta receber das mudas: ele tem o seu próprio **Receber aluguel**, na venda e no cliente.
 - **Devolução:** em **Registrar devolução** (no cliente ou em Estoque → Caixas), diga quantas caixas voltaram de cada tamanho e quantas voltaram quebradas. As que voltam dão baixa nas mais antigas do cliente, mesmo que tenham saído em outra venda. As quebradas saem do total de caixas do viveiro. Se o cliente pagou o aluguel na hora, marque **Recebi esse aluguel agora**.
 - **Estoque → Caixas:** quantas caixas estão no viveiro e quantas com clientes, de cada tamanho; o aluguel a receber e quanto ele sobe por dia; e cada cliente com quantas caixas, há quantos dias e quanto deve de aluguel.
 - **No cliente:** as caixas com ele, o aluguel, as devoluções (dá para apagar uma lançada errado) e **Pedir as caixas no WhatsApp**, com a mensagem pronta.
@@ -17,16 +39,6 @@ Para controlar as caixas que vão com as mudas: quantas você tem, onde estão, 
 - **Comprovante:** cada caminhão com o que foi (caixas de 54, de 45, a granel) e, num quadro à parte, o aluguel das caixas: até hoje, recebido e falta receber, com cada saída de caixas e os dias.
 - **Excel e backup:** a planilha ganha a aba **Caixas** (cada saída de caixas, quando voltou, os dias e o aluguel) e colunas de caixas e aluguel nas abas Clientes, Vendas e Retiradas. O backup guarda os tipos de caixa, o que foi em cada caminhão, as devoluções e o aluguel recebido.
 - **Quem não usa caixas** não vê nada diferente até cadastrar a primeira.
-
-### Como atualizar (quem já usa a 2.0, a 2.1 ou a 2.2)
-
-O pacote da 2.3 traz só os arquivos que mudaram desde a 2.0, inclusive os da 2.1, da 2.2 e da 2.2.1, nas mesmas pastas. Serve para quem está em qualquer uma delas. O seu `js/config.js` (dados do Firebase) não vem nele e fica como está.
-
-1. Suba os arquivos do pacote por cima dos atuais, no mesmo lugar onde o app está publicado, mantendo as pastas (`js/`, `js/telas/`, `css/`, `vendor/`, `testes/`…). No GitHub: Add file → Upload files, arraste o conteúdo da pasta e confirme em Commit changes.
-2. Abra o app em cada aparelho e toque em **Atualizar** quando aparecer "Nova versão disponível". Se não aparecer, feche o app por completo (tire da lista de apps abertos) e abra de novo; às vezes é preciso repetir uma vez. Em **Mais**, no fim da tela, confira se aparece a versão 2.3.0.
-3. Não precisa mexer nas regras do Firestore nem refazer a migração.
-
-> Atualize todos os aparelhos. Um aparelho com versão anterior não mostra as caixas e, se alguém corrigir por ele uma retirada que foi em caixas, as caixas daquela retirada se perdem.
 
 ## Novidade da 2.2: comprovante de venda
 
