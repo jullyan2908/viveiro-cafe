@@ -1,16 +1,17 @@
 // Caixas emprestadas aos clientes: a visão no Estoque, os ajustes (tipos de caixa), a devolução,
 // o aluguel (por caixa e por dia, separado do valor das mudas) e as linhas de cada caminhão.
 
-import { html, dinheiro, numero, plural, dataCurta, dataLocal, numeroParaCampo, linkWhatsApp, novoId } from "../util.js";
+import { html, dinheiro, numero, plural, dataCurta, dataLocal, numeroParaCampo, linkWhatsApp, novoId, comparar, ehDataISO } from "../util.js";
 import { abrirFolha, campo, mostrarErro, avisar, confirmar, estadoVazio, icone } from "../ui.js";
 import { estado, clientesPorId, vendasPorId, configDeCaixas, caixasDoViveiro } from "../estado.js";
 import { chaveItem } from "../regras.js";
 import {
     tiposAtivos, usaCaixas, nomeTipo, tipoPorId, descricaoPorCabe, situacaoCaixasCliente, aluguelDaVenda, aluguelDoCliente,
     clientesAtrasados, validarTipos, validarCarga, validarDevolucao, validarRecebimentoAluguel, repartirRecebimento,
-    mensagemPedirCaixas, ehCarregadaEmCaixa, juntarComE
+    mensagemPedirCaixas, ehCarregadaEmCaixa, juntarComE,
+    voltouNoMesmoDia, alugueisDoCliente, contaDoAluguel, aluguelEmAbertoDoCliente, validarAluguelCaixas, descricaoCaixas, pagoDoAluguel
 } from "../caixas.js";
-import { salvarConfigCaixas, registrarDevolucao, apagarDevolucao, receberAluguel } from "../db.js";
+import { salvarConfigCaixas, registrarDevolucao, apagarDevolucao, receberAluguel, registrarAluguelCaixas, apagarAluguelCaixas } from "../db.js";
 import { viveiroAtual } from "./comprovante.js";
 
 const hoje = () => dataLocal();
@@ -65,7 +66,10 @@ export function htmlVistaCaixas() {
                 <p class="cartao-valor num">${dinheiro(e.aluguelFalta)}</p>
                 <p class="muted num">${e.porDia > 0 ? `Sobe ${dinheiro(e.porDia)} por dia.` : "Nenhuma caixa contando aluguel agora."}</p>
             </section>` : ""}
-        ${comCaixas.length ? html`<button type="button" class="botao principal largo acao-caixas" data-acao="caixas:devolucao">${icone("desfazer", 20)} Registrar devolução</button>` : ""}
+        <div class="acoes-lista acao-caixas">
+            ${comCaixas.length ? html`<button type="button" class="botao principal largo" data-acao="caixas:devolucao">${icone("desfazer", 20)} Registrar devolução</button>` : ""}
+            <button type="button" class="botao secundario largo" data-acao="caixas:alugar">${icone("engradado", 20)} Alugar caixas</button>
+        </div>
         <section class="secao-caixas" aria-labelledby="com-clientes-titulo">
             <div class="titulo-com-nota">
                 <h3 class="subtitulo" id="com-clientes-titulo">Com clientes</h3>
@@ -139,7 +143,7 @@ function tabelaAluguel(linhas, avisoDias) {
             <thead><tr><th scope="col">Saída</th><th scope="col" class="direita">Caixas</th><th scope="col" class="direita">Dias</th><th scope="col" class="direita">Aluguel</th></tr></thead>
             <tbody>${linhas.map(l => html`
                 <tr class="${l.volta ? "voltou" : ""}">
-                    <td>${dataCurta(l.saida)}${l.volta ? html`<small>voltaram ${dataCurta(l.volta)}</small>` : ""}</td>
+                    <td>${dataCurta(l.saida)}${l.volta ? html`<small>${voltouNoMesmoDia(l) ? "voltaram no mesmo dia" : `voltaram ${dataCurta(l.volta)}`}</small>` : ""}</td>
                     <td class="direita">${numero(l.caixas)}</td>
                     <td class="direita">${!l.volta && l.dias > avisoDias ? html`<strong class="falta">${numero(l.dias)}</strong>` : (!l.volta && l.dias === 0 ? "hoje" : numero(l.dias))}</td>
                     <td class="direita">${dinheiro(l.valor)}</td>
@@ -198,15 +202,37 @@ function textoDevolucao(d, cfg) {
     return partes.join(", ");
 }
 
+// cada aluguel só de caixas na ficha: "100 caixas de 54, aluguel R$ 300,00, 40 ainda com o cliente"
+function textoAluguelCaixas(a, sit, c) {
+    const conta = contaDoAluguel(a, sit, c);
+    const total = a.itens.reduce((s, i) => s + i.caixas, 0);
+    const partes = [descricaoCaixas(a.itens), `aluguel ${dinheiro(conta.aluguel)}`];
+    if (conta.comCliente === 0) partes.push(total === 1 ? "já voltou" : "todas voltaram");
+    else if (conta.comCliente < total) partes.push(`${numero(conta.comCliente)} ainda com o cliente`);
+    if (conta.pago > 0 && conta.falta <= 0) partes.push("pago");
+    return partes.join(", ");
+}
+
 export function blocoCaixasDoCliente(c) {
     const sit = situacaoCaixasCliente(estado.vendas, c, hoje());
     const doCliente = estado.vendas.filter(v => v.clienteId === c.id && !v.removido);
     const alug = aluguelDoCliente(doCliente, c, sit);
-    if (!sit.teveCaixas && !sit.devolucoes.length && !(alug.pago > 0)) return "";
     const cfg = configDeCaixas();
+    const podeAlugar = usaCaixas(cfg) && !c.removido;
+    if (!sit.teveCaixas && !sit.devolucoes.length && !(alug.pago > 0) && !podeAlugar) return "";
     const atrasada = sit.maisAntiga && sit.maisAntiga.dias > cfg.avisoDias;
     const zap = sit.comCliente > 0 ? linkWhatsApp(c.telefone, mensagemPedirCaixas(c, sit, { viveiro: viveiroAtual()?.nome || "", falta: alug.falta })) : "";
     const devolucoes = sit.devolucoes.slice().reverse().slice(0, 5);
+    const alugueis = sit.alugueis.slice().reverse().slice(0, 5);
+    // cliente que nunca levou caixas: só o botão para alugar
+    if (!sit.teveCaixas && !sit.devolucoes.length && !(alug.pago > 0)) {
+        return html`
+            <h3 class="subtitulo">Caixas e aluguel</h3>
+            <p class="muted">Nenhuma caixa com o cliente.</p>
+            <div class="acoes-lista">
+                <button type="button" class="botao secundario largo" data-acao="caixas:alugar" data-cliente="${c.id}">${icone("engradado", 20)} Alugar caixas</button>
+            </div>`;
+    }
     return html`
         <h3 class="subtitulo">Caixas e aluguel</h3>
         ${sit.comCliente > 0 ? html`
@@ -219,7 +245,18 @@ export function blocoCaixasDoCliente(c) {
             ${alug.falta > 0 ? html`<button type="button" class="botao secundario largo" data-acao="caixas:receber" data-cliente="${c.id}">${icone("moeda", 20)} Receber aluguel</button>` : ""}
             ${sit.comCliente > 0 ? html`<button type="button" class="botao secundario largo" data-acao="caixas:devolucao" data-cliente="${c.id}">${icone("desfazer", 20)} Registrar devolução</button>` : ""}
             ${zap ? html`<a class="botao secundario largo" href="${zap}" target="_blank" rel="noopener">${icone("conversa", 20)} Pedir as caixas no WhatsApp</a>` : ""}
+            ${podeAlugar ? html`<button type="button" class="botao secundario largo" data-acao="caixas:alugar" data-cliente="${c.id}">${icone("engradado", 20)} Alugar caixas</button>` : ""}
         </div>
+        ${alugueis.length ? html`
+            <p class="rotulo-lista">Caixas alugadas</p>
+            <ul class="historico">
+                ${alugueis.map(a => html`
+                    <li>
+                        <span class="hist-data num">${dataCurta(a.data)}</span>
+                        <span class="hist-desc num">${textoAluguelCaixas(a, sit, c)}${a.obs ? html`<small>${a.obs}</small>` : ""}</span>
+                        <button type="button" class="botao-icone perigo" data-acao="caixas:apagar-aluguel" data-cliente="${c.id}" data-aluguel="${a.id}" aria-label="Apagar o aluguel de caixas de ${dataCurta(a.data)}">${icone("lixeira", 20)}</button>
+                    </li>`)}
+            </ul>` : ""}
         ${devolucoes.length ? html`
             <p class="rotulo-lista">Devoluções</p>
             <ul class="historico">
@@ -359,9 +396,8 @@ function aluguelEmAberto({ vendaId = "", clienteId = "" }) {
     const c = clientesPorId().get(clienteId);
     if (!c) return null;
     const sit = situacaoCaixasCliente(estado.vendas, c, hoje());
-    const abertas = estado.vendas.filter(v => v.clienteId === c.id && !v.removido)
-        .map(v => ({ venda: v, falta: aluguelDaVenda(v, sit).falta })).filter(x => x.falta > 0);
-    return { nome: c.nome, falta: abertas.reduce((s, x) => s + x.falta, 0), abertas };
+    const abertas = aluguelEmAbertoDoCliente(estado.vendas, c, sit);
+    return { nome: c.nome, falta: Math.round(abertas.reduce((s, x) => s + x.falta, 0) * 100) / 100, abertas };
 }
 
 export function abrirReceberAluguel(alvo) {
@@ -395,6 +431,147 @@ function salvarRecebimentoAluguel() {
     receberAluguel(repartirRecebimento(r.valor, a.abertas));
     recebimento.folha.fechar();
     avisar(r.quitou ? "Aluguel quitado" : `Aluguel recebido: ${dinheiro(r.valor)}`);
+}
+
+// ---------- alugar só as caixas (sem mudas) ----------
+
+let alugar = null; // { clienteId, fixo, folha, tentou }
+
+const clientesParaAlugar = () => estado.clientes.filter(c => !c.removido).slice().sort((a, b) => comparar(a.nome || "", b.nome || ""));
+const noViveiroPorTipo = () => new Map(caixasDoViveiro().tipos.map(t => [t.tipo.id, t.noViveiro]));
+
+export function abrirAlugarCaixas({ clienteId = "" } = {}) {
+    if (!usaCaixas(configDeCaixas())) { abrirAjustesCaixas({ motivo: "Cadastre as caixas antes de alugar." }); return; }
+    const c = clienteId ? clientesPorId().get(clienteId) : null;
+    const fixo = !!(c && !c.removido);
+    alugar = { clienteId: fixo ? c.id : "", fixo, folha: null, tentou: false };
+    alugar.folha = abrirFolha({
+        titulo: "Alugar caixas",
+        classe: "folha-alugar",
+        corpo: corpoAlugar(),
+        rodape: html`<button type="submit" form="form-alugar" class="botao principal largo">${icone("engradado", 20)} Registrar aluguel</button>`,
+        aoFechar: () => { alugar = null; },
+        aoAtualizar: () => atualizarAlugar()
+    });
+    atualizarAlugar();
+}
+
+function corpoAlugar() {
+    const cfg = configDeCaixas();
+    const noViveiro = noViveiroPorTipo();
+    const c = alugar.clienteId ? clientesPorId().get(alugar.clienteId) : null;
+    return html`
+        <form id="form-alugar" data-envio="alugar:salvar" novalidate>
+            ${alugar.fixo ? html`<p class="texto-dialogo"><strong>${c?.nome || ""}</strong></p>` : html`
+                <div class="campo">
+                    <label for="alugar-cliente">Cliente</label>
+                    <select id="alugar-cliente" data-mudanca="alugar:cliente" data-foco aria-describedby="alugar-cliente-erro">
+                        <option value="">Escolher cliente</option>
+                        ${clientesParaAlugar().map(x => html`<option value="${x.id}">${x.nome}</option>`)}
+                    </select>
+                    <p class="erro-campo" id="alugar-cliente-erro" role="alert"></p>
+                </div>`}
+            <fieldset class="grupo-campos">
+                <legend>Quantas caixas vão</legend>
+                <div class="par">
+                    ${tiposAtivos(cfg).map((t, i) => campo({
+                        id: `alugar-${t.id}`, rotulo: `Caixas de ${numero(t.cabe)}`, modo: "numeric", placeholder: "0",
+                        dica: `${numero(noViveiro.get(t.id) ?? 0)} no viveiro`,
+                        extra: `autocomplete="off" data-entrada="alugar:ao-vivo" data-tipo="${t.id}"${i === 0 && alugar.fixo ? " data-foco" : ""}`
+                    }))}
+                </div>
+                <p class="dica">Só as caixas, sem mudas. O aluguel é o mesmo das caixas que vão com mudas.</p>
+            </fieldset>
+            ${campo({ id: "alugar-data", rotulo: "Data", tipo: "date", valor: dataLocal(), extra: 'data-mudanca="alugar:ao-vivo" data-entrada="alugar:ao-vivo"' })}
+            ${campo({ id: "alugar-obs", rotulo: "Observação (opcional)", placeholder: "Ex.: placa do caminhão", extra: 'autocomplete="off" maxlength="120"' })}
+            <p class="erro-campo" id="alugar-geral" role="alert"></p>
+            <div id="alugar-resumo" aria-live="polite"></div>
+        </form>`;
+}
+
+function lerAlugar(id = "novo") {
+    const el = alugar.folha.el;
+    const quantidades = {};
+    el.querySelectorAll("#form-alugar [data-tipo]").forEach(i => { quantidades[i.dataset.tipo] = i.value; });
+    const c = alugar.clienteId ? clientesPorId().get(alugar.clienteId) : null;
+    return validarAluguelCaixas(
+        { quantidades, data: el.querySelector("#alugar-data")?.value || "", obs: el.querySelector("#alugar-obs")?.value || "" },
+        { cliente: c || null, tipos: tiposAtivos(configDeCaixas()), noViveiro: noViveiroPorTipo(), vendas: estado.vendas, hoje: hoje(), id, agora: Date.now() });
+}
+
+function atualizarAlugar() {
+    if (!alugar) return;
+    const r = lerAlugar();
+    const el = alugar.folha.el;
+    const area = el.querySelector("#alugar-resumo");
+    if (area) {
+        const noViveiro = noViveiroPorTipo();
+        const data = el.querySelector("#alugar-data")?.value || "";
+        area.innerHTML = String(r.caixas > 0 ? html`
+            <dl class="resumo-venda">
+                ${r.antes ? html`<div class="resumo-linha"><dt>Caixas com o cliente</dt><dd class="num"><span class="resumo-de">${numero(r.antes.comCliente)} →</span> ${numero(r.depois.comCliente)}</dd></div>` : ""}
+                ${r.aluguel.itens.map((i, k) => {
+                    const antes = noViveiro.get(i.tipoId) || 0;
+                    return html`<div class="resumo-linha${k === 0 && r.antes ? " separa" : ""}"><dt>No viveiro, caixas de ${numero(i.cabe)}</dt><dd class="num"><span class="resumo-de">${numero(antes)} →</span> ${numero(antes - i.caixas)}</dd></div>`;
+                })}
+            </dl>
+            <p class="muted num">${r.caixas === 1 ? "A caixa conta" : `As ${numero(r.caixas)} caixas contam`} aluguel a partir de ${ehDataISO(data) ? dataCurta(data) : "hoje"}${r.porDia > 0 ? `, no mínimo 1 diária: ${dinheiro(r.porDia)} por dia` : ""}.</p>` : "");
+    }
+    if (alugar.tentou) mostrarErrosAlugar(r);
+}
+
+function mostrarErrosAlugar(r) {
+    const el = alugar.folha.el;
+    if (!alugar.fixo) mostrarErro(el, "alugar-cliente", r.erros.cliente);
+    el.querySelectorAll("#form-alugar [data-tipo]").forEach(i => mostrarErro(el, i.id, r.erros.tipos[i.dataset.tipo] || ""));
+    mostrarErro(el, "alugar-data", r.erros.data);
+    const geral = el.querySelector("#alugar-geral");
+    if (geral) geral.textContent = r.erros.geral || "";
+}
+
+function salvarAlugar() {
+    if (!alugar) return;
+    alugar.tentou = true;
+    const r = lerAlugar(novoId());
+    mostrarErrosAlugar(r);
+    const el = alugar.folha.el;
+    if (!r.ok) {
+        (el.querySelector('[aria-invalid="true"]') || el.querySelector("#alugar-geral"))?.focus?.();
+        return;
+    }
+    const c = clientesPorId().get(alugar.clienteId);
+    if (!c) { alugar.folha.fechar(); return; }
+    const novo = r.aluguel;
+    registrarAluguelCaixas(c, novo);
+    alugar.folha.fechar();
+    const clienteId = c.id;
+    avisar(`Aluguel registrado: ${plural(r.caixas, "caixa", "caixas")}`, {
+        acao: { rotulo: "Desfazer", aoClicar: () => {
+            const atual = clientesPorId().get(clienteId);
+            if (atual) apagarAluguelCaixas(atual, novo);
+        } }
+    });
+}
+
+async function pedirApagarAluguel(clienteId, aluguelId) {
+    const c = clientesPorId().get(clienteId);
+    const bruto = (c?.alugueis || []).find(a => a && a.id === aluguelId);
+    if (!bruto) return;
+    const pago = pagoDoAluguel(c, aluguelId);
+    const total = (bruto.itens || []).reduce((s, i) => s + (Number(i.caixas) || 0), 0);
+    const ok = await confirmar({
+        titulo: "Apagar este aluguel de caixas?",
+        texto: `${total === 1 ? "A caixa deixa" : `As ${numero(total)} caixas deixam`} de contar como estando com ${c.nome}, e o aluguel ${total === 1 ? "dela" : "delas"} também.${pago > 0 ? ` O aluguel recebido dele (${dinheiro(pago)}) também sai.` : ""}`,
+        rotuloOk: "Apagar aluguel", rotuloCancelar: "Voltar", perigo: true
+    });
+    if (!ok) return;
+    apagarAluguelCaixas(c, bruto, pago);
+    avisar("Aluguel de caixas apagado", {
+        acao: { rotulo: "Desfazer", aoClicar: () => {
+            const atual = clientesPorId().get(clienteId);
+            if (atual) registrarAluguelCaixas(atual, bruto, pago);
+        } }
+    });
 }
 
 // ---------- devolução de caixas ----------
@@ -501,7 +678,14 @@ function lerDevolucao(id = "nova") {
         const parte = Math.min(valor, falta);
         if (parte > 0) pagamentos.push({ vendaId, valor: Math.round(parte * 100) / 100 });
     });
-    return { ...s, r, pagamentos, aReceber: pagamentos.reduce((t, p) => t + p.valor, 0) };
+    const alugueis = alugueisDoCliente(s.c);
+    r.aluguelPorAluguel.forEach((valor, aluguelId) => {
+        const a = alugueis.find(x => x.id === aluguelId);
+        if (!a) return;
+        const parte = Math.min(valor, contaDoAluguel(a, r.depois, s.c).falta);
+        if (parte > 0) pagamentos.push({ aluguelId, clienteId: s.c.id, valor: Math.round(parte * 100) / 100 });
+    });
+    return { ...s, r, pagamentos, aReceber: Math.round(pagamentos.reduce((t, p) => t + p.valor, 0) * 100) / 100 };
 }
 
 function atualizarDevolucao() {
@@ -517,7 +701,8 @@ function atualizarDevolucao() {
         areaAluguel.innerHTML = String(r.linhas.length && r.aluguel > 0 ? html`
             <div class="devolucao-aluguel">
                 <p class="rotulo-forte">Aluguel destas caixas</p>
-                ${r.linhas.map(l => html`<p class="muted num">${plural(l.caixas, "caixa", "caixas")} de ${dataCurta(l.saida)} × ${plural(l.dias, "dia", "dias")}: ${dinheiro(l.valor)}</p>`)}
+                ${r.linhas.map(l => html`<p class="muted num">${plural(l.caixas, "caixa", "caixas")} de ${dataCurta(l.saida)} × ${voltouNoMesmoDia(l)
+                    ? `1 diária (${l.caixas === 1 ? "voltou" : "voltaram"} no mesmo dia)` : plural(l.dias, "dia", "dias")}: ${dinheiro(l.valor)}</p>`)}
                 <p class="cartao-valor num">${dinheiro(r.aluguel)}</p>
                 ${aReceber > 0 ? html`
                     <label class="marcar">
@@ -597,11 +782,15 @@ async function pedirApagarDevolucao(clienteId, devolucaoId) {
         rotuloOk: "Apagar devolução", rotuloCancelar: "Voltar", perigo: true
     });
     if (!ok) return;
-    const pagamentos = Array.isArray(bruta.pagamentos) ? bruta.pagamentos.filter(p => p && p.vendaId && Number(p.valor) > 0).map(p => ({ vendaId: p.vendaId, valor: Number(p.valor) })) : [];
-    apagarDevolucao(c, bruta, pagamentos.filter(p => vendasPorId().has(p.vendaId)));
+    // o aluguel recebido junto: de vendas ({ vendaId }) e de aluguéis só de caixas ({ aluguelId, clienteId })
+    const pagamentos = (Array.isArray(bruta.pagamentos) ? bruta.pagamentos : [])
+        .filter(p => p && Number(p.valor) > 0 && (p.vendaId || p.aluguelId))
+        .map(p => (p.vendaId ? { vendaId: p.vendaId, valor: Number(p.valor) } : { aluguelId: p.aluguelId, clienteId: p.clienteId || clienteId, valor: Number(p.valor) }));
+    const existentes = () => pagamentos.filter(p => (p.vendaId ? vendasPorId().has(p.vendaId) : clientesPorId().has(p.clienteId)));
+    apagarDevolucao(c, bruta, existentes());
     avisar("Devolução apagada", { acao: { rotulo: "Desfazer", aoClicar: () => {
         const atual = clientesPorId().get(clienteId);
-        if (atual) registrarDevolucao(atual, bruta, pagamentos.filter(p => vendasPorId().has(p.vendaId)));
+        if (atual) registrarDevolucao(atual, bruta, existentes());
     } } });
 }
 
@@ -842,6 +1031,8 @@ export const eventos = {
         "caixas:devolucao": el => abrirDevolucao({ clienteId: el.dataset.cliente || "" }),
         "caixas:receber": el => abrirReceberAluguel({ vendaId: el.dataset.venda || "", clienteId: el.dataset.cliente || "" }),
         "caixas:apagar-devolucao": el => { pedirApagarDevolucao(el.dataset.cliente, el.dataset.devolucao); },
+        "caixas:alugar": el => abrirAlugarCaixas({ clienteId: el.dataset.cliente || "" }),
+        "caixas:apagar-aluguel": el => { pedirApagarAluguel(el.dataset.cliente, el.dataset.aluguel); },
         "devolucao:todas": () => {
             if (!devolucao) return;
             const s = situacaoDoCliente(devolucao.clienteId);
@@ -882,6 +1073,7 @@ export const eventos = {
     entradas: {
         "caixas:ajustes-campo": () => { if (ajustes?.tentou) mostrarErrosAjustes(conferirAjustes()); },
         "devolucao:ao-vivo": () => atualizarDevolucao(),
+        "alugar:ao-vivo": () => atualizarAlugar(),
         "carga:caixas": () => { if (linha) { lerLinha(); atualizarLinha(); } },
         "carga:mudas": () => {
             if (!linha) return;
@@ -901,12 +1093,20 @@ export const eventos = {
             atualizarDevolucao();
         },
         "devolucao:ao-vivo": () => atualizarDevolucao(),
-        "devolucao:recebi": el => { if (devolucao) devolucao.receber = el.checked; }
+        "devolucao:recebi": el => { if (devolucao) devolucao.receber = el.checked; },
+        "alugar:cliente": el => {
+            if (!alugar) return;
+            alugar.clienteId = el.value;
+            mostrarErro(alugar.folha.el, "alugar-cliente", "");
+            atualizarAlugar();
+        },
+        "alugar:ao-vivo": () => atualizarAlugar()
     },
     envios: {
         "caixas:ajustes-salvar": salvarAjustes,
         "caixas:receber-salvar": salvarRecebimentoAluguel,
         "devolucao:salvar": salvarDevolucao,
+        "alugar:salvar": salvarAlugar,
         "carga:salvar": salvarLinha
     }
 };

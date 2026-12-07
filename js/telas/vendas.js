@@ -655,7 +655,7 @@ function resumoDaCarga(v, r) {
             <div class="resumo-linha">${antesCaixas === null
                 ? html`<dt>Caixas nesta retirada</dt><dd class="num">${numero(caixas)}</dd>`
                 : html`<dt>Caixas com o cliente</dt><dd class="num"><span class="resumo-de">${numero(antesCaixas)} →</span> ${numero(antesCaixas + caixas)}</dd>`}</div>
-            <p class="muted num">${caixas === 1 ? "A caixa conta" : `As ${numero(caixas)} caixas contam`} aluguel a partir de ${dataCurta(data)}${porDia > 0 ? `: ${dinheiro(porDia)} por dia` : ""}.</p>`;
+            <p class="muted num">${caixas === 1 ? "A caixa conta" : `As ${numero(caixas)} caixas contam`} aluguel a partir de ${dataCurta(data)}${porDia > 0 ? `, no mínimo 1 diária: ${dinheiro(porDia)} por dia` : ""}.</p>`;
     }
     return html`
         <div class="resumo-venda">
