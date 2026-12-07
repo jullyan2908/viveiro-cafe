@@ -255,3 +255,32 @@ test("caixas passam pelo backup: tipos, o que foi em cada caminhão, devoluçõe
     // sem caixas: o backup nem ganha o campo
     assert.equal("caixas" in montarBackup({ clientes: [], estoque: [], vendas: [], ajustes: [] }), false);
 });
+
+test("aluguel só de caixas passa pelo backup, com o recebido e o pagamento da devolução", () => {
+    const entrada = {
+        app: "viveiro-cafe", versao: 2,
+        clientes: [{
+            id: "c2", nome: "Sítio Boa Vista",
+            alugueis: [
+                { id: "a1", data: "2026-11-30", criadoEm: 3, obs: " placa ABC ", itens: [{ tipoId: "t54", cabe: 54, aluguelDia: 1, caixas: 100 }, { tipoId: "t45", cabe: 45, aluguelDia: 1, caixas: 0 }] },
+                { id: "a2", data: "ontem", itens: [{ tipoId: "t54", cabe: 54, aluguelDia: 1, caixas: 5 }] },
+                { id: "a3", data: "2026-12-01", itens: [{ tipoId: "t54", cabe: 0, aluguelDia: 1, caixas: 5 }] }
+            ],
+            alugueisPagos: { a1: 150, a2: 9, sumiu: 5, a1x: -1 },
+            devolucoes: [{ id: "d1", data: "2026-12-02", itens: [{ tipoId: "t54", caixas: 100 }], recebido: 200, criadoEm: 4,
+                pagamentos: [{ aluguelId: "a1", clienteId: "outro", valor: 200 }, { aluguelId: "zz", clienteId: "c2", valor: 5 }] }]
+        }],
+        estoque: [], vendas: [], ajustes: []
+    };
+    const n = normalizarBackup(entrada, { agora: 1000 });
+    assert.equal(n.ok, true);
+    const c = n.clientes[0];
+    assert.deepEqual(c.alugueis, [{ id: "a1", data: "2026-11-30", itens: [{ tipoId: "t54", cabe: 54, aluguelDia: 1, caixas: 100 }], criadoEm: 3, obs: "placa ABC" }]);
+    assert.deepEqual(c.alugueisPagos, { a1: 150 });
+    assert.deepEqual(c.devolucoes[0].pagamentos, [{ aluguelId: "a1", clienteId: "c2", valor: 200 }]);
+    const b = montarBackup({ clientes: n.clientes, estoque: [], vendas: [], ajustes: [] }, new Date(2026, 11, 4));
+    const n2 = normalizarBackup(JSON.parse(JSON.stringify(b)), { agora: 1000 });
+    assert.deepEqual(n2.clientes[0].alugueis, c.alugueis);
+    assert.deepEqual(n2.clientes[0].alugueisPagos, c.alugueisPagos);
+    assert.deepEqual(n2.clientes[0].devolucoes, c.devolucoes);
+});

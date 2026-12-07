@@ -60,7 +60,7 @@ test("comprovante com caixas: o aluguel vem à parte, por dia, do jeito do desen
     const d = montarComprovante({ venda: santaRita(), cliente, viveiro, agora, vendas: [santaRita()] });
     const a = d.aluguel;
     assert.equal(a.aParte, "Cobrado à parte, fora do total da venda.");
-    assert.equal(sem(a.nota), "R$ 1,00 por caixa por dia, do dia que sai até o dia que volta.");
+    assert.equal(sem(a.nota), "R$ 1,00 por caixa por dia, do dia que sai até o dia que volta. Se volta no mesmo dia, conta 1 diária.");
     assert.equal(a.rotuloDias, "Dias até 03/12");
     assert.deepEqual(a.linhas.map(l => [l.saida, l.volta, l.caixas, l.dias, sem(l.valor)]), [
         ["22/10/2026", "", "50 de 54 e 30 de 45", "42", "R$ 3.360,00"],
@@ -116,7 +116,7 @@ test("comprovante sem caixas fica como antes; preços diferentes por tamanho apa
 
     const precos = santaRita({ retiradas: [retirada("r1", "2026-11-23", [cx(54, CATUAI, 10, 1), cx(45, CATUAI, 10, 0.8)], "", 1)] });
     const n = montarComprovante({ venda: precos, cliente, viveiro, agora, vendas: [precos] }).aluguel;
-    assert.equal(sem(n.nota), "R$ 1,00 por dia a caixa de 54 e R$ 0,80 a de 45, do dia que sai até o dia que volta.");
+    assert.equal(sem(n.nota), "R$ 1,00 por dia a caixa de 54 e R$ 0,80 a de 45, do dia que sai até o dia que volta. Se volta no mesmo dia, conta 1 diária.");
     assert.deepEqual(n.linhas.map(l => [l.caixas, l.dias, sem(l.valor)]), [["10 de 54 e 10 de 45", "10", "R$ 180,00"]]);
 
     // venda sem a lista de vendas (ex.: chamada antiga): conta só ela
@@ -163,4 +163,16 @@ test("PDF com caixas: retiradas e aluguel saem, e vira a página quando é compr
     assert.ok(texto2.includes(`P\xe1gina ${paginas} de ${paginas}`));
     assert.ok((texto2.match(/\(Como foi\)/g) || []).length >= 2, "o cabeçalho da tabela se repete na página nova");
     assert.ok(texto2.includes("Caixas emprestadas"));
+});
+
+test("comprovante: caixas que voltaram no mesmo dia aparecem com 1 diária", () => {
+    const venda = santaRita({ retiradas: [retirada("r1", "2026-12-03", [cx(54, CATUAI, 100)], "", 1)] });
+    const cli = { ...cliente, devolucoes: [{ id: "d1", data: "2026-12-03", itens: [{ tipoId: "t54", caixas: 100 }], criadoEm: 2 }] };
+    const a = montarComprovante({ venda, cliente: cli, viveiro, agora, vendas: [venda] }).aluguel;
+    assert.deepEqual(a.linhas.map(l => [l.saida, l.volta, l.caixas, l.dias, sem(l.valor)]), [["03/12/2026", "voltaram no mesmo dia", "100 de 54", "1", "R$ 100,00"]]);
+    assert.equal(sem(a.total), "R$ 100,00");
+    assert.equal(a.resumo, "Todas as caixas já voltaram.");
+    const h = sem(String(htmlComprovante(montarComprovante({ venda, cliente: cli, viveiro, agora, vendas: [venda] }))));
+    assert.ok(h.includes("voltaram no mesmo dia"));
+    assert.ok(h.includes("Se volta no mesmo dia, conta 1 diária."));
 });

@@ -174,16 +174,36 @@ test("com caixas: colunas de caixas e aluguel, cada caminhão com o que foi, e a
     assert.deepEqual(r[3].slice(2, 6).map(x => x ?? ""), ["Catuaí Vermelho 144", 3000, "a granel", ""]);
 
     const k = linhas(wb, "Caixas");
-    assert.deepEqual(k[0], ["Saída", "Cliente", "Caixa", "Caixas", "Voltou em", "Dias", "Aluguel por caixa por dia", "Aluguel"]);
+    assert.deepEqual(k[0], ["Saída", "Cliente", "Origem", "Caixa", "Caixas", "Voltou em", "Dias", "Aluguel por caixa por dia", "Aluguel"]);
     assert.deepEqual(k.slice(1).map(l => l.slice(2)), [
-        ["Caixa de 54", 50, 46333, 16, 1, 800],
-        ["Caixa de 45", 30, "Com o cliente", 42, 1, 1260],
-        ["Caixa de 54", 60, "Com o cliente", 28, 1, 1680],
-        ["Caixa de 45", 50, "Com o cliente", 28, 1, 1400],
-        ["Caixa de 54", 40, "Com o cliente", 0, 1, 0],
-        ["Caixa de 45", 20, "Com o cliente", 0, 1, 0],
-        ["Caixa de 45", 30, "Com o cliente", 0, 1, 0]
+        ["Venda", "Caixa de 54", 50, 46333, 16, 1, 800],
+        ["Venda", "Caixa de 45", 30, "Com o cliente", 42, 1, 1260],
+        ["Venda", "Caixa de 54", 60, "Com o cliente", 28, 1, 1680],
+        ["Venda", "Caixa de 45", 50, "Com o cliente", 28, 1, 1400],
+        ["Venda", "Caixa de 54", 40, "Com o cliente", 0, 1, 0],
+        ["Venda", "Caixa de 45", 20, "Com o cliente", 0, 1, 0],
+        ["Venda", "Caixa de 45", 30, "Com o cliente", 0, 1, 0]
     ]);
-    assert.equal(wb.Sheets["Caixas"].E2.w, "07/11/2026");
+    assert.equal(wb.Sheets["Caixas"].F2.w, "07/11/2026");
     assert.equal(wb.Sheets["Caixas"].A2.w, "22/10/2026");
+});
+
+test("aluguel só de caixas: entra na aba Caixas como Só caixas e no aluguel a receber do cliente", () => {
+    const d = {
+        clientes: [{
+            id: "c2", nome: "Sítio Boa Vista", telefone: "", cidade: "",
+            alugueis: [{ id: "a1", data: "2026-11-30", criadoEm: 1, itens: [{ tipoId: "t54", cabe: 54, aluguelDia: 1, caixas: 100 }] }],
+            alugueisPagos: { a1: 100 }
+        }],
+        estoque: [],
+        vendas: [],
+        caixas: null,
+        hoje: "2026-12-03"
+    };
+    const wb = lerDeVolta(d);
+    assert.ok(wb.SheetNames.includes("Caixas"), "quem só aluga caixas também ganha a aba Caixas");
+    const c = linhas(wb, "Clientes");
+    assert.deepEqual(c[1].slice(-2), [100, 200], "100 caixas com ele; 300 de aluguel, 100 recebidos");
+    const k = linhas(wb, "Caixas");
+    assert.deepEqual(k.slice(1).map(l => l.slice(1)), [["Sítio Boa Vista", "Só caixas", "Caixa de 54", 100, "Com o cliente", 3, 1, 300]]);
 });

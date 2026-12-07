@@ -5,7 +5,8 @@ import {
     configCaixas, tiposAtivos, usaCaixas, nomeTipo, descricaoCargas, descricaoCarga, itensDasCargas, caixasDasCargas,
     lotesDeVendas, alocarDevolucoes, situacaoCaixasCliente, aluguelDaVenda, aluguelDoCliente, estoqueCaixas,
     clientesAtrasados, validarTipos, validarCarga, validarDevolucao, validarRecebimentoAluguel, repartirRecebimento,
-    mensagemPedirCaixas, linhasDaRetirada, juntarComE, descricaoPorCabe, quebradasPorTipo
+    mensagemPedirCaixas, linhasDaRetirada, juntarComE, descricaoPorCabe, quebradasPorTipo,
+    alugueisDoCliente, contaDoAluguel, aluguelEmAbertoDoCliente, validarAluguelCaixas, descricaoCaixas, pagoDoAluguel
 } from "../js/caixas.js";
 import { dinheiro } from "../js/util.js";
 
@@ -136,12 +137,12 @@ test("devolução vale entre vendas diferentes do mesmo cliente, da mais antiga 
     assert.equal(sit.porVenda.get("vb").aluguel, 150);
 });
 
-test("mesmo dia não cobra; devolver a mais vira sobra; venda na lixeira não conta", () => {
+test("voltou no mesmo dia conta 1 diária; devolver a mais vira sobra; venda na lixeira não conta", () => {
     const v = vendaSimples("v1", "c1", "2026-12-01", "t54", 54, 10);
     const cliente = { id: "c1", devolucoes: [{ id: "d1", data: "2026-12-01", criadoEm: 1, itens: [{ tipoId: "t54", caixas: 12 }] }] };
     const sit = situacaoCaixasCliente([v], cliente, HOJE);
     assert.equal(sit.comCliente, 0);
-    assert.equal(sit.aluguelAteHoje, 0);
+    assert.equal(sit.aluguelAteHoje, 10, "10 caixas × 1 diária");
     assert.equal(sit.sobra, 2);
     assert.equal(situacaoCaixasCliente([{ ...v, removido: true }], { id: "c1" }, HOJE).teveCaixas, false);
     const { porcoes } = alocarDevolucoes(lotesDeVendas([v]), []);
@@ -286,4 +287,109 @@ test("mensagem para pedir as caixas e linhas do caminhão para o comprovante", (
     ]);
     const antiga = { id: "rx", data: "2026-10-01", itens: [{ produtoId: "e1", quantidade: 100 }] };
     assert.deepEqual(linhasDaRetirada(antiga, v), [{ produto: CAT[1], comoFoi: "", quantidade: 100, caixas: 0 }]);
+});
+
+test("diárias: no mesmo dia conta 1; o resto continua igual (1 a cada dia que vira)", () => {
+    const conta = (saida, volta, hoje = HOJE) => {
+        const v = vendaSimples("v1", "c1", saida, "t54", 54, 100);
+        const cliente = { id: "c1", devolucoes: volta ? [{ id: "d1", data: volta, criadoEm: 1, itens: [{ tipoId: "t54", caixas: 100 }] }] : [] };
+        const sit = situacaoCaixasCliente([v], cliente, hoje);
+        return [sit.porcoes[0].dias, sit.aluguelAteHoje];
+    };
+    assert.deepEqual(conta("2026-12-03", "2026-12-03"), [1, 100], "saiu hoje e voltou hoje: 1 diária");
+    assert.deepEqual(conta("2026-12-02", "2026-12-03"), [1, 100], "saiu ontem e voltou hoje: 1 diária (igual)");
+    assert.deepEqual(conta("2026-11-30", "2026-12-04", "2026-12-04"), [4, 400], "segunda a sexta: 4 diárias (igual)");
+    assert.deepEqual(conta("2026-12-03", null), [0, 0], "saiu hoje e continua com o cliente: começa a contar amanhã");
+    assert.deepEqual(conta("2026-12-02", null), [1, 100], "saiu ontem e continua: 1 diária");
+    assert.deepEqual(conta("2026-12-05", "2026-12-03"), [0, 0], "data da volta antes da saída: não cobra");
+});
+
+test("o exemplo combinado: as mais velhas voltam primeiro, e as de hoje que voltam hoje pagam 1 diária", () => {
+    // o cliente tinha 50 caixas desde 28/11; hoje saíram 100 e voltaram 100 no mesmo caminhão
+    const antiga = vendaSimples("v1", "c1", "2026-11-28", "t54", 54, 50);
+    const hoje = { ...vendaSimples("v2", "c1", HOJE, "t54", 54, 100), criadoEm: 2 };
+    const cliente = { id: "c1", nome: "Fazenda Boa Vista", devolucoes: [] };
+    const r = validarDevolucao({ quantidades: { t54: "100" }, data: HOJE }, { vendas: [antiga, hoje], cliente, hoje: HOJE, id: "d1", agora: 5 });
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.linhas.map(l => [l.saida, l.volta, l.caixas, l.dias, l.valor]), [
+        ["2026-11-28", HOJE, 50, 5, 250],
+        [HOJE, HOJE, 50, 1, 50]
+    ]);
+    assert.equal(r.aluguel, 300);
+    assert.equal(r.depois.comCliente, 50, "ficam as 50 mais novas");
+    assert.deepEqual(r.depois.abertas.map(a => [a.data, a.caixas, a.dias]), [[HOJE, 50, 0]], "e começam a contar amanhã");
+    assert.equal(r.depois.aluguelAteHoje, 300);
+    assert.equal(r.depois.porDia, 50);
+    // amanhã: as 50 que ficaram contam 1 diária
+    const amanha = situacaoCaixasCliente([antiga, hoje], { ...cliente, devolucoes: [r.devolucao] }, "2026-12-04");
+    assert.equal(amanha.aluguelAteHoje, 350);
+});
+
+// ---------- aluguel só de caixas (sem mudas) ----------
+
+const aluguelCx = (id, data, itens, criadoEm = 1) => ({ id, data, criadoEm, itens: itens.map(([tipoId, cabe, caixas]) => ({ tipoId, cabe, aluguelDia: 1, caixas })) });
+
+test("aluguel só de caixas: conta por dia como as outras e o recebido fica no cliente", () => {
+    const cliente = { id: "c2", nome: "Sítio Boa Vista", alugueis: [aluguelCx("a1", "2026-11-30", [["t54", 54, 100]])], alugueisPagos: { a1: 100 } };
+    const sit = situacaoCaixasCliente([], cliente, HOJE);
+    assert.equal(sit.comCliente, 100);
+    assert.equal(sit.aluguelAteHoje, 300, "100 caixas × 3 diárias");
+    assert.equal(sit.porDia, 100);
+    assert.deepEqual(sit.maisAntiga, { data: "2026-11-30", dias: 3 });
+    const conta = contaDoAluguel(sit.alugueis[0], sit, cliente);
+    assert.deepEqual([conta.aluguel, conta.pago, conta.falta, conta.comCliente], [300, 100, 200, 100]);
+    assert.deepEqual(aluguelDoCliente([], cliente, sit), { aluguel: 300, pago: 100, falta: 200, porDia: 100 });
+    assert.equal(pagoDoAluguel(cliente, "a1"), 100);
+    assert.equal(pagoDoAluguel(cliente, "nao-existe"), 0);
+    assert.equal(descricaoCaixas(sit.alugueis[0].itens), "100 caixas de 54");
+    assert.equal(descricaoCaixas([{ cabe: 54, caixas: 100 }, { cabe: 45, caixas: 30 }]), "130 caixas (100 de 54 e 30 de 45)");
+    // aluguéis inválidos ficam de fora
+    assert.equal(alugueisDoCliente({ alugueis: [{ id: "x", data: "ontem", itens: [] }, null, aluguelCx("a2", "2026-12-01", [["t54", 54, 0]])] }).length, 0);
+});
+
+test("devolução: as mais velhas voltam primeiro, venham de venda ou de aluguel", () => {
+    const venda = vendaSimples("v1", "c2", "2026-11-20", "t54", 54, 50);
+    const cliente = { id: "c2", nome: "Sítio Boa Vista", alugueis: [aluguelCx("a1", "2026-11-25", [["t54", 54, 100]], 5)], devolucoes: [] };
+    const r = validarDevolucao({ quantidades: { t54: "120" }, data: "2026-12-01" }, { vendas: [venda], cliente, hoje: HOJE, id: "d1", agora: 9 });
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.linhas.map(l => [l.saida, l.caixas, l.dias, l.valor]), [["2026-11-20", 50, 11, 550], ["2026-11-25", 70, 6, 420]]);
+    assert.deepEqual([...r.aluguelPorVenda], [["v1", 550]]);
+    assert.deepEqual([...r.aluguelPorAluguel], [["a1", 420]]);
+    assert.equal(r.depois.comCliente, 30, "ficam 30 do aluguel, as mais novas");
+    const depois = { ...cliente, devolucoes: [r.devolucao] };
+    const sit = situacaoCaixasCliente([venda], depois, HOJE);
+    assert.equal(contaDoAluguel(depois.alugueis[0], sit, depois).aluguel, 420 + 30 * 8);
+    // receber: vai primeiro para a venda (mais antiga), depois para o aluguel
+    const abertas = aluguelEmAbertoDoCliente([venda], depois, sit);
+    assert.deepEqual(abertas.map(x => [x.venda ? "venda" : "aluguel", x.falta]), [["venda", 550], ["aluguel", 660]]);
+    assert.deepEqual(repartirRecebimento(700, abertas), [{ vendaId: "v1", valor: 550 }, { aluguelId: "a1", clienteId: "c2", valor: 150 }]);
+});
+
+test("visão geral: quem só aluga caixas entra nas caixas com clientes e no aluguel a receber", () => {
+    const clientes = [{ id: "c2", nome: "Sítio Boa Vista", alugueis: [aluguelCx("a1", "2026-12-01", [["t54", 54, 100], ["t45", 45, 20]])] }];
+    const e = estoqueCaixas(cfg, [], clientes, HOJE);
+    assert.deepEqual(e.tipos.map(t => [t.nome, t.fora, t.noViveiro]), [["Caixa de 54", 100, 200], ["Caixa de 45", 20, 480]]);
+    assert.equal(e.clientes.length, 1);
+    assert.equal(e.aluguelFalta, 240, "120 caixas × 2 diárias");
+    assert.equal(e.porDia, 120);
+});
+
+test("alugar caixas: conferências e o que fica gravado", () => {
+    const tipos = tiposAtivos(cfg);
+    const noViveiro = new Map([["t54", 130], ["t45", 350]]);
+    const cliente = { id: "c2", nome: "Sítio Boa Vista" };
+    const base = { tipos, noViveiro, vendas: [], hoje: HOJE, id: "a9", agora: 77 };
+    let r = validarAluguelCaixas({ quantidades: {}, data: HOJE }, { ...base, cliente: null });
+    assert.equal(r.ok, false);
+    assert.equal(r.erros.cliente, "Escolha o cliente");
+    assert.equal(r.erros.geral, "Informe quantas caixas vão");
+    r = validarAluguelCaixas({ quantidades: { t54: "131", t45: "1,5" }, data: "2026-12-04" }, { ...base, cliente });
+    assert.deepEqual(r.erros.tipos, { t54: "Só há 130 no viveiro", t45: "Informe um número inteiro" });
+    assert.equal(r.erros.data, "A data não pode ser depois de hoje");
+    r = validarAluguelCaixas({ quantidades: { t54: "100", t45: "" }, data: HOJE, obs: "  placa  ABC " }, { ...base, cliente });
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.aluguel, { id: "a9", data: HOJE, itens: [{ tipoId: "t54", cabe: 54, aluguelDia: 1, caixas: 100 }], criadoEm: 77, obs: "placa ABC" });
+    assert.deepEqual([r.caixas, r.porDia, r.antes.comCliente, r.depois.comCliente], [100, 100, 0, 100]);
+    r = validarAluguelCaixas({ quantidades: { t54: "1" }, data: HOJE }, { ...base, noViveiro: new Map([["t54", 0]]), cliente });
+    assert.equal(r.erros.tipos.t54, "Nenhuma no viveiro");
 });
