@@ -11,7 +11,7 @@ import {
     itensDaVenda, totalVenda, pagoVenda, saldoVenda, statusVenda, entregaVenda, situacaoRetiradas, chaveItem,
     quantidadeDaRetirada
 } from "./regras.js";
-import { cargasDaRetirada, linhasDaRetirada, situacaoCaixasCliente, aluguelDaVenda, descricaoPorCabe, juntarComE } from "./caixas.js";
+import { cargasDaRetirada, linhasDaRetirada, situacaoCaixasCliente, aluguelDaVenda, descricaoPorCabe, juntarComE, voltouNoMesmoDia } from "./caixas.js";
 
 // ---------- dados do viveiro (o cabeçalho do comprovante) ----------
 
@@ -132,11 +132,11 @@ function secaoAluguel(venda, cliente, vendas, hoje) {
     const taxa = textoTaxaDasCaixas(porcoes);
     return {
         aParte: "Cobrado à parte, fora do total da venda.",
-        nota: `${taxa.charAt(0).toUpperCase()}${taxa.slice(1)}, do dia que sai até o dia que volta.`,
+        nota: `${taxa.charAt(0).toUpperCase()}${taxa.slice(1)}, do dia que sai até o dia que volta. Se volta no mesmo dia, conta 1 diária.`,
         rotuloDias: a.linhas.some(l => l.volta) ? "Dias" : `Dias até ${dataBR(hoje).slice(0, 5)}`,
         linhas: a.linhas.map(l => ({
             saida: dataBR(l.saida),
-            volta: l.volta ? `${l.caixas === 1 ? "voltou" : "voltaram"} em ${dataBR(l.volta)}` : "",
+            volta: !l.volta ? "" : `${l.caixas === 1 ? "voltou" : "voltaram"} ${voltouNoMesmoDia(l) ? "no mesmo dia" : `em ${dataBR(l.volta)}`}`,
             caixas: descricaoPorCabe(l.porCabe),
             dias: numero(l.dias),
             valor: dinheiro(l.valor)

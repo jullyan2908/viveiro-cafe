@@ -101,7 +101,49 @@ function normalizarCargas(lista, refProduto) {
 }
 
 // caixas que voltaram de um cliente
-function normalizarDevolucoes(lista, agora) {
+// aluguéis só de caixas (sem mudas), guardados no cliente; devolve também o mapa id antigo → id novo
+function normalizarAlugueis(lista, agora) {
+    const mapa = new Map();
+    if (!Array.isArray(lista)) return { alugueis: [], mapa };
+    const ids = new Set();
+    const saida = [];
+    lista.forEach(a => {
+        if (!ehObjeto(a) || !ehDataISO(a.data) || !Array.isArray(a.itens)) return;
+        const itens = [];
+        a.itens.forEach(i => {
+            if (!ehObjeto(i) || typeof i.tipoId !== "string" || !idValido(i.tipoId)) return;
+            const caixas = Number(i.caixas);
+            const cabe = Number(i.cabe);
+            const aluguelDia = Number(i.aluguelDia);
+            if (!Number.isInteger(caixas) || caixas < 1 || !Number.isInteger(cabe) || cabe < 1) return;
+            itens.push({ tipoId: i.tipoId, cabe, aluguelDia: Number.isFinite(aluguelDia) && aluguelDia > 0 ? arred(aluguelDia) : 0, caixas });
+        });
+        if (!itens.length) return;
+        let id = typeof a.id === "string" && idValido(a.id) ? a.id : novoId();
+        while (ids.has(id)) id = novoId();
+        ids.add(id);
+        if (typeof a.id === "string") mapa.set(a.id, id);
+        const out = { id, data: a.data, itens, criadoEm: Number(a.criadoEm) > 0 ? Number(a.criadoEm) : agora };
+        const obs = corta(a.obs, 120);
+        if (obs) out.obs = obs;
+        saida.push(out);
+    });
+    return { alugueis: saida, mapa };
+}
+
+// o aluguel recebido de cada aluguel só de caixas: { id do aluguel: valor }
+function normalizarAlugueisPagos(m, mapa) {
+    const out = {};
+    if (!ehObjeto(m)) return out;
+    Object.keys(m).forEach(k => {
+        const id = mapa.get(k);
+        const v = Number(m[k]);
+        if (id && Number.isFinite(v) && v > 0) out[id] = arred((out[id] || 0) + v);
+    });
+    return out;
+}
+
+function normalizarDevolucoes(lista, agora, { clienteId = "", mapaAlugueis = new Map() } = {}) {
     if (!Array.isArray(lista)) return [];
     const ids = new Set();
     const saida = [];
@@ -123,10 +165,17 @@ function normalizarDevolucoes(lista, agora) {
         const recebido = Number(d.recebido);
         if (Number.isFinite(recebido) && recebido > 0) {
             out.recebido = arred(recebido);
-            // de quais vendas saiu o aluguel recebido na devolução (para desfazer certo se apagar a devolução)
-            const pagamentos = (Array.isArray(d.pagamentos) ? d.pagamentos : [])
-                .filter(x => ehObjeto(x) && typeof x.vendaId === "string" && idValido(x.vendaId) && Number.isFinite(Number(x.valor)) && Number(x.valor) > 0)
-                .map(x => ({ vendaId: x.vendaId, valor: arred(Number(x.valor)) }));
+            // de quais vendas (ou aluguéis só de caixas) saiu o aluguel recebido na devolução,
+            // para desfazer certo se apagar a devolução
+            const pagamentos = [];
+            (Array.isArray(d.pagamentos) ? d.pagamentos : []).forEach(x => {
+                if (!ehObjeto(x) || !Number.isFinite(Number(x.valor)) || Number(x.valor) <= 0) return;
+                const valor = arred(Number(x.valor));
+                if (typeof x.vendaId === "string" && idValido(x.vendaId)) pagamentos.push({ vendaId: x.vendaId, valor });
+                else if (typeof x.aluguelId === "string" && mapaAlugueis.has(x.aluguelId) && clienteId) {
+                    pagamentos.push({ aluguelId: mapaAlugueis.get(x.aluguelId), clienteId, valor });
+                }
+            });
             if (pagamentos.length) out.pagamentos = pagamentos;
         }
         const obs = corta(d.obs, 120);
@@ -226,7 +275,13 @@ export function normalizarBackup(entrada, { agora = Date.now(), renovarLixeira =
         };
         const doc = corta(c.documento, 20);
         if (doc) out.documento = doc;
-        const devolucoes = normalizarDevolucoes(c.devolucoes, agora);
+        const { alugueis, mapa: mapaAlugueis } = normalizarAlugueis(c.alugueis, agora);
+        if (alugueis.length) {
+            out.alugueis = alugueis;
+            const pagos = normalizarAlugueisPagos(c.alugueisPagos, mapaAlugueis);
+            if (Object.keys(pagos).length) out.alugueisPagos = pagos;
+        }
+        const devolucoes = normalizarDevolucoes(c.devolucoes, agora, { clienteId: id, mapaAlugueis });
         if (devolucoes.length) out.devolucoes = devolucoes;
         const url = urlSegura(c.contratoUrl);
         if (url) {

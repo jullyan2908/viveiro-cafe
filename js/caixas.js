@@ -126,6 +126,54 @@ export function lotesDeVendas(vendas) {
     return lotes.sort((a, b) => comparar(a.data, b.data) || a.criadoEm - b.criadoEm || comparar(a.vendaId, b.vendaId) || a.ordem - b.ordem);
 }
 
+// Aluguel só de caixas (sem mudas), guardado no cliente:
+//   cliente.alugueis = [{ id, data, itens: [{ tipoId, cabe, aluguelDia, caixas }], obs?, criadoEm }]
+//   cliente.alugueisPagos = { [id do aluguel]: valor recebido }
+export function alugueisDoCliente(cliente) {
+    return (Array.isArray(cliente?.alugueis) ? cliente.alugueis : [])
+        .filter(a => a && typeof a === "object" && typeof a.id === "string" && a.id && ehDataISO(a.data) && Array.isArray(a.itens))
+        .map(a => ({
+            ...a,
+            itens: a.itens.filter(i => i && typeof i.tipoId === "string" && Number.isInteger(Number(i.caixas)) && Number(i.caixas) > 0)
+        }))
+        .filter(a => a.itens.length)
+        .sort((a, b) => comparar(a.data, b.data) || (Number(a.criadoEm) || 0) - (Number(b.criadoEm) || 0));
+}
+
+// cada tamanho de caixa de cada aluguel é um lote, como as linhas de caixas das retiradas
+export function lotesDeAlugueis(cliente) {
+    const lotes = [];
+    alugueisDoCliente(cliente).forEach(a => a.itens.forEach((i, ordem) => lotes.push({
+        vendaId: null, aluguelId: a.id, retiradaId: null, data: a.data, criadoEm: Number(a.criadoEm) || 0, ordem,
+        tipoId: i.tipoId, cabe: Number(i.cabe) || 0,
+        aluguelDia: arred(Math.max(0, Number(i.aluguelDia) || 0)),
+        caixas: Math.round(Number(i.caixas))
+    })));
+    return lotes;
+}
+
+// a ordem das caixas que saíram (as mais velhas primeiro), venham de venda ou de aluguel
+export function ordenarLotes(lotes) {
+    const de = l => l.vendaId || l.aluguelId || "";
+    return lotes.slice().sort((a, b) => comparar(a.data, b.data) || a.criadoEm - b.criadoEm || comparar(de(a), de(b)) || a.ordem - b.ordem);
+}
+
+export const pagoDoAluguel = (cliente, id) => {
+    const m = cliente?.alugueisPagos;
+    return arred(Math.max(0, Number(m && typeof m === "object" ? m[id] : 0) || 0));
+};
+
+// "100 caixas de 54" ou "130 caixas (100 de 54 e 30 de 45)"
+export function descricaoCaixas(itens) {
+    const porCabe = new Map();
+    (itens || []).forEach(i => porCabe.set(Number(i.cabe) || 0, (porCabe.get(Number(i.cabe) || 0) || 0) + (Number(i.caixas) || 0)));
+    const total = [...porCabe.values()].reduce((s, n) => s + n, 0);
+    const base = plural(total, "caixa", "caixas");
+    if (porCabe.size > 1) return `${base} (${descricaoPorCabe(porCabe)})`;
+    const cabe = [...porCabe.keys()][0];
+    return cabe ? `${base} de ${numero(cabe)}` : base;
+}
+
 export function devolucoesDoCliente(cliente) {
     return (Array.isArray(cliente?.devolucoes) ? cliente.devolucoes : [])
         .filter(d => d && typeof d === "object" && ehDataISO(d.data) && Array.isArray(d.itens))
@@ -171,11 +219,17 @@ export function alocarDevolucoes(lotes, devolucoes) {
     return { porcoes, sobra };
 }
 
-// dias com o cliente: da saída até a volta (ou até hoje); no mesmo dia = 0
+// diárias: da saída até a volta (ou até hoje), 1 a cada dia que vira.
+// Voltou no mesmo dia em que saiu: conta 1 diária. Ainda com o cliente: as que saíram hoje começam a contar amanhã.
 export function diasDaPorcao(p, hoje) {
     const d = diasEntre(p.lote.data, p.devolvidaEm || hoje);
-    return Number.isFinite(d) ? Math.max(0, d) : 0;
+    if (!Number.isFinite(d)) return 0;
+    if (p.devolvidaEm && d === 0) return 1;
+    return Math.max(0, d);
 }
+
+// a caixa voltou no mesmo dia em que saiu (conta 1 diária)
+export const voltouNoMesmoDia = linha => !!linha?.volta && linha.volta === linha.saida;
 
 export const aluguelDaPorcao = (p, hoje) => arred(p.caixas * diasDaPorcao(p, hoje) * p.lote.aluguelDia);
 
@@ -211,7 +265,8 @@ export function linhasDeAluguel(porcoes) {
 // Tudo sobre as caixas de um cliente (vendas: todas; o filtro do cliente é feito aqui).
 export function situacaoCaixasCliente(vendas, cliente, hoje) {
     const doCliente = vendas.filter(v => v && !v.removido && v.clienteId === cliente?.id);
-    const { porcoes, sobra } = alocarDevolucoes(lotesDeVendas(doCliente), devolucoesDoCliente(cliente));
+    const lotes = ordenarLotes([...lotesDeVendas(doCliente), ...lotesDeAlugueis(cliente)]);
+    const { porcoes, sobra } = alocarDevolucoes(lotes, devolucoesDoCliente(cliente));
     const detalhadas = porcoes.map(p => ({ ...p, dias: diasDaPorcao(p, hoje), valor: aluguelDaPorcao(p, hoje) }));
     const abertas = detalhadas.filter(p => !p.devolvidaEm);
 
@@ -220,15 +275,19 @@ export function situacaoCaixasCliente(vendas, cliente, hoje) {
     let maisAntiga = null;
     abertas.forEach(p => { if (!maisAntiga || p.lote.data < maisAntiga.data) maisAntiga = { data: p.lote.data, dias: p.dias }; });
 
+    // a conta de cada venda e de cada aluguel só de caixas
     const porVenda = new Map();
+    const porAluguel = new Map();
     detalhadas.forEach(p => {
-        let g = porVenda.get(p.lote.vendaId);
-        if (!g) { g = { aluguel: 0, porDia: 0, comCliente: 0, porcoes: [] }; porVenda.set(p.lote.vendaId, g); }
+        const mapa = p.lote.aluguelId ? porAluguel : porVenda;
+        const chave = p.lote.aluguelId || p.lote.vendaId;
+        let g = mapa.get(chave);
+        if (!g) { g = { aluguel: 0, porDia: 0, comCliente: 0, porcoes: [] }; mapa.set(chave, g); }
         g.aluguel += p.valor;
         g.porcoes.push(p);
         if (!p.devolvidaEm) { g.porDia += p.caixas * p.lote.aluguelDia; g.comCliente += p.caixas; }
     });
-    porVenda.forEach(g => { g.aluguel = arred(g.aluguel); g.porDia = arred(g.porDia); });
+    [porVenda, porAluguel].forEach(m => m.forEach(g => { g.aluguel = arred(g.aluguel); g.porDia = arred(g.porDia); }));
 
     // as que ainda estão com o cliente, juntadas pelo dia em que saíram
     const saidas = new Map();
@@ -249,6 +308,8 @@ export function situacaoCaixasCliente(vendas, cliente, hoje) {
         })),
         porcoes: detalhadas,
         porVenda,
+        porAluguel,
+        alugueis: alugueisDoCliente(cliente),
         devolucoes: devolucoesDoCliente(cliente),
         teveCaixas: detalhadas.length > 0,
         sobra
@@ -270,16 +331,42 @@ export function aluguelDaVenda(venda, sitCliente) {
     };
 }
 
-// o mesmo, somando todas as vendas do cliente
+// o mesmo, para um aluguel só de caixas (o recebido fica no cliente)
+export function contaDoAluguel(aluguel, sitCliente, cliente) {
+    const g = sitCliente?.porAluguel?.get(aluguel?.id);
+    const valor = arred(g?.aluguel || 0);
+    const pago = pagoDoAluguel(cliente, aluguel?.id);
+    return {
+        temCaixas: !!g,
+        aluguel: valor, pago,
+        falta: Math.max(0, arred(valor - pago)),
+        porDia: arred(g?.porDia || 0),
+        comCliente: g?.comCliente || 0,
+        linhas: g ? linhasDeAluguel(g.porcoes) : []
+    };
+}
+
+// o mesmo, somando todas as vendas e os aluguéis só de caixas do cliente
 export function aluguelDoCliente(vendas, cliente, sitCliente) {
     let aluguel = 0, pago = 0, falta = 0;
-    vendas.filter(v => v && !v.removido && v.clienteId === cliente?.id).forEach(v => {
-        const a = aluguelDaVenda(v, sitCliente);
-        aluguel += a.aluguel;
-        pago += a.pago;
-        falta += a.falta;
-    });
+    const somar = a => { aluguel += a.aluguel; pago += a.pago; falta += a.falta; };
+    vendas.filter(v => v && !v.removido && v.clienteId === cliente?.id).forEach(v => somar(aluguelDaVenda(v, sitCliente)));
+    alugueisDoCliente(cliente).forEach(a => somar(contaDoAluguel(a, sitCliente, cliente)));
     return { aluguel: arred(aluguel), pago: arred(pago), falta: arred(falta), porDia: sitCliente?.porDia || 0 };
+}
+
+// o que está com aluguel em aberto, para repartir um recebimento (vendas e aluguéis só de caixas)
+export function aluguelEmAbertoDoCliente(vendas, cliente, sitCliente) {
+    const abertas = [];
+    vendas.filter(v => v && !v.removido && v.clienteId === cliente?.id).forEach(v => {
+        const falta = aluguelDaVenda(v, sitCliente).falta;
+        if (falta > 0) abertas.push({ venda: v, falta });
+    });
+    alugueisDoCliente(cliente).forEach(a => {
+        const falta = contaDoAluguel(a, sitCliente, cliente).falta;
+        if (falta > 0) abertas.push({ aluguel: a, clienteId: cliente.id, falta });
+    });
+    return abertas;
 }
 
 // "Quantas tenho" de um tipo: o número que a pessoa informou, menos as que voltaram quebradas depois disso
@@ -316,7 +403,7 @@ export function estoqueCaixas(cfg, vendas, clientes, hoje) {
     let aluguelFalta = 0, porDia = 0;
     lista.forEach(c => {
         const vs = vendasDe.get(c.id) || [];
-        if (!vs.length && !devolucoesDoCliente(c).length) return;
+        if (!vs.length && !devolucoesDoCliente(c).length && !alugueisDoCliente(c).length) return;
         const sit = situacaoCaixasCliente(vs, c, hoje);
         if (!sit.teveCaixas) {
             const pagoSemCaixas = vs.some(v => Number(v.aluguelPago) > 0);
@@ -488,12 +575,18 @@ export function validarDevolucao({ quantidades = {}, quebradas = {}, data = "", 
         fechadas = depois.porcoes.filter(p => p.devolucaoId === id);
     }
     const porVenda = new Map();
-    fechadas.forEach(p => porVenda.set(p.lote.vendaId, arred((porVenda.get(p.lote.vendaId) || 0) + p.valor)));
+    const porAluguel = new Map();
+    fechadas.forEach(p => {
+        const m = p.lote.aluguelId ? porAluguel : porVenda;
+        const k = p.lote.aluguelId || p.lote.vendaId;
+        m.set(k, arred((m.get(k) || 0) + p.valor));
+    });
     return {
         ok, erros, devolucao, antes, depois,
         linhas: linhasDeAluguel(fechadas),
         aluguel: arred(fechadas.reduce((s, p) => s + p.valor, 0)),
-        aluguelPorVenda: porVenda
+        aluguelPorVenda: porVenda,
+        aluguelPorAluguel: porAluguel
     };
 }
 
@@ -506,19 +599,55 @@ export function validarRecebimentoAluguel(texto, falta) {
     return { valor: arred(valor), quitou: arred(valor) >= arred(falta) };
 }
 
-// reparte um recebimento entre as vendas com aluguel em aberto, da venda mais antiga para a mais nova
-//   abertas: [{ venda, falta }]
+// reparte um recebimento entre o que tem aluguel em aberto, do mais antigo para o mais novo
+//   abertas: [{ venda, falta }] e [{ aluguel, clienteId, falta }]
+//   partes: [{ vendaId, valor }] e [{ aluguelId, clienteId, valor }]
 export function repartirRecebimento(valor, abertas) {
     let resta = arred(valor);
     const partes = [];
-    abertas.slice().sort((a, b) => comparar(a.venda.data || "", b.venda.data || "") || (Number(a.venda.criadoEm) || 0) - (Number(b.venda.criadoEm) || 0))
-        .forEach(({ venda, falta }) => {
-            if (resta <= 0 || falta <= 0) return;
-            const parte = arred(Math.min(resta, falta));
-            partes.push({ vendaId: venda.id, valor: parte });
+    const dataDe = x => (x.venda || x.aluguel)?.data || "";
+    const criadoDe = x => Number((x.venda || x.aluguel)?.criadoEm) || 0;
+    abertas.slice().sort((a, b) => comparar(dataDe(a), dataDe(b)) || criadoDe(a) - criadoDe(b))
+        .forEach(x => {
+            if (resta <= 0 || x.falta <= 0) return;
+            const parte = arred(Math.min(resta, x.falta));
+            partes.push(x.venda ? { vendaId: x.venda.id, valor: parte } : { aluguelId: x.aluguel.id, clienteId: x.clienteId, valor: parte });
             resta = arred(resta - parte);
         });
     return partes;
+}
+
+// Alugar caixas (sem mudas): quantas de cada tamanho, para qual cliente e quando.
+//   quantidades: { tipoId: texto }   tipos: os tipos ativos   noViveiro: Map tipoId → caixas no viveiro
+export function validarAluguelCaixas({ quantidades = {}, data = "", obs = "" } = {}, { cliente = null, tipos = [], noViveiro = new Map(), vendas = [], hoje = "", id = "novo", agora = Date.now() } = {}) {
+    const erros = { cliente: "", tipos: {}, data: "", geral: "" };
+    if (!cliente) erros.cliente = "Escolha o cliente";
+    const itens = [];
+    tipos.forEach(t => {
+        const texto = String(quantidades[t.id] ?? "").trim();
+        const q = texto === "" ? 0 : paraInteiro(texto);
+        if (!Number.isFinite(q) || q < 0) { erros.tipos[t.id] = "Informe um número inteiro"; return; }
+        const tem = noViveiro.get(t.id) ?? 0;
+        if (q > tem) { erros.tipos[t.id] = tem > 0 ? `Só há ${numero(tem)} no viveiro` : "Nenhuma no viveiro"; return; }
+        if (q > 0) itens.push({ tipoId: t.id, cabe: t.cabe, aluguelDia: arred(Math.max(0, Number(t.aluguelDia) || 0)), caixas: q });
+    });
+    const temErroTipo = Object.keys(erros.tipos).length > 0;
+    if (!itens.length && !temErroTipo) erros.geral = "Informe quantas caixas vão";
+    if (!ehDataISO(data)) erros.data = "Informe a data";
+    else if (hoje && data > hoje) erros.data = "A data não pode ser depois de hoje";
+
+    const obsLimpa = String(obs ?? "").trim().replace(/\s+/g, " ").slice(0, 120);
+    const aluguel = { id, data, itens, criadoEm: agora, ...(obsLimpa ? { obs: obsLimpa } : {}) };
+    const ok = !erros.cliente && !!itens.length && !temErroTipo && !erros.data;
+    const antes = cliente ? situacaoCaixasCliente(vendas, cliente, hoje) : null;
+    const depois = cliente && itens.length && ehDataISO(data)
+        ? situacaoCaixasCliente(vendas, { ...cliente, alugueis: [...(cliente.alugueis || []), aluguel] }, hoje || data)
+        : antes;
+    return {
+        ok, erros, aluguel, antes, depois,
+        caixas: itens.reduce((s, i) => s + i.caixas, 0),
+        porDia: arred(itens.reduce((s, i) => s + i.caixas * i.aluguelDia, 0))
+    };
 }
 
 // ---------- mensagem para pedir as caixas de volta ----------

@@ -342,24 +342,57 @@ export function substituirRetirada(venda, antiga, nova) {
 // A devolução fica no cliente (as caixas voltam do cliente, não de uma venda).
 // O aluguel recebido fica em cada venda (aluguelPago), separado do valor das mudas.
 // pagamentos: [{ vendaId, valor }]
+//   e [{ aluguelId, clienteId, valor }] para aluguel só de caixas (o recebido fica no cliente, em alugueisPagos)
+// Lança os pagamentos no lote; devolve, por cliente, os campos do aluguel só de caixas (para juntar no mesmo update).
+function lancarPagamentos(lote, pagamentos, sinal) {
+    const porCliente = new Map();
+    pagamentos.forEach(p => {
+        if (!p.valor) return;
+        if (p.vendaId) {
+            lote.update(documento("vendas", p.vendaId), { aluguelPago: FV().increment(sinal * p.valor) });
+        } else if (p.aluguelId && p.clienteId) {
+            const campos = porCliente.get(p.clienteId) || {};
+            campos[`alugueisPagos.${p.aluguelId}`] = FV().increment(sinal * p.valor);
+            porCliente.set(p.clienteId, campos);
+        }
+    });
+    return porCliente;
+}
+
+function mudarCliente(lote, cliente, campos, pagamentos, sinal) {
+    const porCliente = lancarPagamentos(lote, pagamentos, sinal);
+    lote.update(documento("clientes", cliente.id), { ...campos, ...(porCliente.get(cliente.id) || {}) });
+    porCliente.forEach((outros, id) => { if (id !== cliente.id) lote.update(documento("clientes", id), outros); });
+}
 
 export function registrarDevolucao(cliente, devolucao, pagamentos = []) {
     const lote = firestore.batch();
-    lote.update(documento("clientes", cliente.id), { devolucoes: FV().arrayUnion(devolucao) });
-    pagamentos.forEach(p => { if (p.valor) lote.update(documento("vendas", p.vendaId), { aluguelPago: FV().increment(p.valor) }); });
+    mudarCliente(lote, cliente, { devolucoes: FV().arrayUnion(devolucao) }, pagamentos, 1);
     enviar(lote);
 }
 
 export function apagarDevolucao(cliente, devolucao, pagamentos = []) {
     const lote = firestore.batch();
-    lote.update(documento("clientes", cliente.id), { devolucoes: FV().arrayRemove(devolucao) });
-    pagamentos.forEach(p => { if (p.valor) lote.update(documento("vendas", p.vendaId), { aluguelPago: FV().increment(-p.valor) }); });
+    mudarCliente(lote, cliente, { devolucoes: FV().arrayRemove(devolucao) }, pagamentos, -1);
     enviar(lote);
 }
 
 export function receberAluguel(pagamentos) {
     const lote = firestore.batch();
-    pagamentos.forEach(p => { if (p.valor) lote.update(documento("vendas", p.vendaId), { aluguelPago: FV().increment(p.valor) }); });
+    lancarPagamentos(lote, pagamentos, 1).forEach((campos, id) => lote.update(documento("clientes", id), campos));
+    enviar(lote);
+}
+
+// aluguel só de caixas (sem mudas); "pago" volta junto quando é o Desfazer de um aluguel apagado
+export function registrarAluguelCaixas(cliente, aluguel, pago = 0) {
+    const lote = firestore.batch();
+    mudarCliente(lote, cliente, { alugueis: FV().arrayUnion(aluguel) }, pago > 0 ? [{ aluguelId: aluguel.id, clienteId: cliente.id, valor: pago }] : [], 1);
+    enviar(lote);
+}
+
+export function apagarAluguelCaixas(cliente, aluguel, pago = 0) {
+    const lote = firestore.batch();
+    mudarCliente(lote, cliente, { alugueis: FV().arrayRemove(aluguel) }, pago > 0 ? [{ aluguelId: aluguel.id, clienteId: cliente.id, valor: pago }] : [], -1);
     enviar(lote);
 }
 

@@ -13,7 +13,7 @@ import {
     vendaAtiva, ordenarVendas, resumoItens, nomeDoCliente, situacaoEstoque, minimoDe, devedores,
     situacaoRetiradas, retiradasDaVenda, ordenarRetiradas, chaveItem
 } from "./regras.js";
-import { configCaixas, usaCaixas, cargasDaRetirada, linhasDaRetirada, situacaoCaixasCliente, aluguelDaVenda, nomeTipo } from "./caixas.js";
+import { configCaixas, usaCaixas, cargasDaRetirada, linhasDaRetirada, situacaoCaixasCliente, aluguelDaVenda, aluguelDoCliente, alugueisDoCliente, nomeTipo } from "./caixas.js";
 
 const MOEDA = '"R$" #,##0.00';
 const DATA = "dd/mm/yyyy";
@@ -66,7 +66,8 @@ export function montarPlanilha(XLSX, { clientes = [], estoque = [], vendas = [],
 
     // ----- caixas: só aparecem para quem usa -----
     const comCaixas = usaCaixas(configCaixas({ caixas })) ||
-        vendas.some(v => v && !v.removido && retiradasDaVenda(v).some(r => cargasDaRetirada(r).length > 0));
+        vendas.some(v => v && !v.removido && retiradasDaVenda(v).some(r => cargasDaRetirada(r).length > 0)) ||
+        clientes.some(c => alugueisDoCliente(c).length > 0);
     const dia = ehDataISO(hoje) ? hoje : dataLocal();
     const situacoes = new Map();
     const caixasDe = clienteId => {
@@ -76,9 +77,11 @@ export function montarPlanilha(XLSX, { clientes = [], estoque = [], vendas = [],
         }
         return situacoes.get(clienteId);
     };
-    const aluguelFaltaDe = clienteId => arred(vendas
-        .filter(v => v && !v.removido && v.clienteId === clienteId)
-        .reduce((soma, v) => soma + aluguelDaVenda(v, caixasDe(clienteId)).falta, 0));
+    // vendas e aluguéis só de caixas
+    const aluguelFaltaDe = clienteId => {
+        const cliente = clientesPorId.get(clienteId) || { id: clienteId, devolucoes: [] };
+        return aluguelDoCliente(vendas, cliente, caixasDe(clienteId)).falta;
+    };
 
     XLSX.utils.book_append_sheet(wb, aba(XLSX,
         ["Nome", "CPF/CNPJ", "Telefone", "Cidade", "Deve", "Contrato", ...(comCaixas ? ["Caixas com ele", "Aluguel a receber"] : [])],
@@ -175,21 +178,25 @@ export function montarPlanilha(XLSX, { clientes = [], estoque = [], vendas = [],
         linhasRetiradas.map(l => l.linha), comCaixas ? [12, 28, 30, 12, 18, 10, 34] : [12, 28, 30, 12, 34]), "Retiradas");
 
     if (comCaixas) {
-        // cada saída de caixas (e, se voltaram aos poucos, cada parte que voltou), com os dias e o aluguel
-        const clientesComVendas = [...new Set(vendas.filter(v => v && !v.removido && v.clienteId).map(v => v.clienteId))];
+        // cada saída de caixas (e, se voltaram aos poucos, cada parte que voltou), com os dias e o aluguel;
+        // Origem: "Venda" (foram com mudas) ou "Só caixas" (aluguel sem mudas)
+        const clientesComCaixas = [...new Set([
+            ...vendas.filter(v => v && !v.removido && v.clienteId).map(v => v.clienteId),
+            ...clientes.filter(c => alugueisDoCliente(c).length).map(c => c.id)
+        ])];
         const linhasCaixas = [];
-        clientesComVendas.forEach(id => {
+        clientesComCaixas.forEach(id => {
             const nome = texto(clientesPorId.get(id)?.nome || vendas.find(v => v.clienteId === id)?.clienteNome || "Cliente removido");
             caixasDe(id).porcoes.forEach(p => linhasCaixas.push({
                 chave: [p.lote.data, p.devolvidaEm || "9999-99-99", nome.v],
-                linha: [data(p.lote.data), nome, texto(nomeTipo(p.lote)), num(p.caixas), p.devolvidaEm ? data(p.devolvidaEm) : texto("Com o cliente"),
-                    num(p.dias), moeda(p.lote.aluguelDia), moeda(p.valor)]
+                linha: [data(p.lote.data), nome, texto(p.lote.aluguelId ? "Só caixas" : "Venda"), texto(nomeTipo(p.lote)), num(p.caixas),
+                    p.devolvidaEm ? data(p.devolvidaEm) : texto("Com o cliente"), num(p.dias), moeda(p.lote.aluguelDia), moeda(p.valor)]
             }));
         });
         linhasCaixas.sort((a, b) => comparar(a.chave[0], b.chave[0]) || comparar(a.chave[1], b.chave[1]) || comparar(a.chave[2], b.chave[2]));
         XLSX.utils.book_append_sheet(wb, aba(XLSX,
-            ["Saída", "Cliente", "Caixa", "Caixas", "Voltou em", "Dias", "Aluguel por caixa por dia", "Aluguel"],
-            linhasCaixas.map(l => l.linha), [12, 28, 14, 10, 14, 8, 22, 14]), "Caixas");
+            ["Saída", "Cliente", "Origem", "Caixa", "Caixas", "Voltou em", "Dias", "Aluguel por caixa por dia", "Aluguel"],
+            linhasCaixas.map(l => l.linha), [12, 28, 12, 14, 10, 14, 8, 22, 14]), "Caixas");
     }
 
     return wb;
