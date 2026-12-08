@@ -1,6 +1,6 @@
 {
   "name": "viveiro-cafe",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "private": true,
   "type": "module",
   "description": "Viveiro Café — controle de mudas, clientes e vendas (PWA com Firebase)",

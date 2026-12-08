@@ -1,22 +1,27 @@
-# Viveiro Café — versão 2.5
+# Viveiro Café — versão 2.5.1
 
 App de estoque, clientes e vendas das mudas de café. Funciona no celular e no computador, instala como aplicativo e continua funcionando sem internet.
 
-## Novidade da 2.5: resumo da retirada em imagem ou em texto
+## Novidade da 2.5: resumo das retiradas em imagem ou em texto
 
-Na venda, em Retiradas, **Enviar resumo** abre uma janela com a imagem do resumo e o texto, e dois botões:
+Na venda, em Retiradas, **Enviar resumo** abre uma janela com a imagem do resumo e o texto. Quando a venda tem mais de uma retirada, dá para escolher no alto da janela:
+
+- **Última retirada:** o que foi no último caminhão, e quanto já saiu da venda e quanto falta.
+- **Todas as retiradas** (2.5.1): cada caminhão com a data e o que levou, e o total. No texto, uma linha por caminhão.
+
+E os dois botões:
 
 - **Enviar imagem:** abre o compartilhar do celular com a imagem pronta (escolha o WhatsApp). No computador, a imagem é baixada.
 - **Enviar texto:** abre o WhatsApp com a mensagem, como antes. Se o cliente não tem telefone, o WhatsApp abre para você escolher a conversa.
 
-A imagem mostra o nome e o telefone do viveiro (dos dados do comprovante), a data da retirada, o cliente, o que foi no caminhão (variedade, caixas de 54, de 45 ou a granel, e quantas mudas), a observação, e quanto já saiu da venda e quanto falta. Não mostra valores em dinheiro.
+A imagem mostra o nome e o telefone do viveiro (dos dados do comprovante), o cliente, o que foi em cada caminhão (variedade, caixas de 54, de 45 ou a granel, e quantas mudas), a observação, e quanto já saiu da venda e quanto falta. Não mostra valores em dinheiro.
 
-### Como atualizar (quem já usa a 2.0, a 2.1, a 2.2, a 2.3 ou a 2.4)
+### Como atualizar (quem já usa a 2.0, a 2.1, a 2.2, a 2.3, a 2.4 ou a 2.5)
 
-O pacote da 2.5 traz só os arquivos que mudaram desde a 2.0, inclusive os da 2.1 à 2.4, nas mesmas pastas. Serve para quem está em qualquer uma delas. O seu `js/config.js` (dados do Firebase) não vem nele e fica como está.
+O pacote da 2.5.1 traz só os arquivos que mudaram desde a 2.0, inclusive os da 2.1 à 2.5, nas mesmas pastas. Serve para quem está em qualquer uma delas. O seu `js/config.js` (dados do Firebase) não vem nele e fica como está.
 
 1. Suba os arquivos do pacote por cima dos atuais, no mesmo lugar onde o app está publicado, mantendo as pastas (`js/`, `js/telas/`, `css/`, `vendor/`, `testes/`…). No GitHub: Add file → Upload files, arraste o conteúdo da pasta e confirme em Commit changes.
-2. Abra o app em cada aparelho e toque em **Atualizar** quando aparecer "Nova versão disponível". Se não aparecer, feche o app por completo (tire da lista de apps abertos) e abra de novo; às vezes é preciso repetir uma vez. Em **Mais**, no fim da tela, confira se aparece a versão 2.5.0.
+2. Abra o app em cada aparelho e toque em **Atualizar** quando aparecer "Nova versão disponível". Se não aparecer, feche o app por completo (tire da lista de apps abertos) e abra de novo; às vezes é preciso repetir uma vez. Em **Mais**, no fim da tela, confira se aparece a versão 2.5.1.
 3. Não precisa mexer nas regras do Firestore nem refazer a migração.
 
 > Atualize todos os aparelhos. Um aparelho com versão anterior não mostra as caixas (nem as alugadas sem mudas) e, se alguém corrigir por ele uma retirada que foi em caixas, as caixas daquela retirada se perdem.
