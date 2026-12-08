@@ -1,6 +1,25 @@
-# Viveiro Café — versão 2.4
+# Viveiro Café — versão 2.5
 
 App de estoque, clientes e vendas das mudas de café. Funciona no celular e no computador, instala como aplicativo e continua funcionando sem internet.
+
+## Novidade da 2.5: resumo da retirada em imagem ou em texto
+
+Na venda, em Retiradas, **Enviar resumo** abre uma janela com a imagem do resumo e o texto, e dois botões:
+
+- **Enviar imagem:** abre o compartilhar do celular com a imagem pronta (escolha o WhatsApp). No computador, a imagem é baixada.
+- **Enviar texto:** abre o WhatsApp com a mensagem, como antes. Se o cliente não tem telefone, o WhatsApp abre para você escolher a conversa.
+
+A imagem mostra o nome e o telefone do viveiro (dos dados do comprovante), a data da retirada, o cliente, o que foi no caminhão (variedade, caixas de 54, de 45 ou a granel, e quantas mudas), a observação, e quanto já saiu da venda e quanto falta. Não mostra valores em dinheiro.
+
+### Como atualizar (quem já usa a 2.0, a 2.1, a 2.2, a 2.3 ou a 2.4)
+
+O pacote da 2.5 traz só os arquivos que mudaram desde a 2.0, inclusive os da 2.1 à 2.4, nas mesmas pastas. Serve para quem está em qualquer uma delas. O seu `js/config.js` (dados do Firebase) não vem nele e fica como está.
+
+1. Suba os arquivos do pacote por cima dos atuais, no mesmo lugar onde o app está publicado, mantendo as pastas (`js/`, `js/telas/`, `css/`, `vendor/`, `testes/`…). No GitHub: Add file → Upload files, arraste o conteúdo da pasta e confirme em Commit changes.
+2. Abra o app em cada aparelho e toque em **Atualizar** quando aparecer "Nova versão disponível". Se não aparecer, feche o app por completo (tire da lista de apps abertos) e abra de novo; às vezes é preciso repetir uma vez. Em **Mais**, no fim da tela, confira se aparece a versão 2.5.0.
+3. Não precisa mexer nas regras do Firestore nem refazer a migração.
+
+> Atualize todos os aparelhos. Um aparelho com versão anterior não mostra as caixas (nem as alugadas sem mudas) e, se alguém corrigir por ele uma retirada que foi em caixas, as caixas daquela retirada se perdem.
 
 ## Novidade da 2.4: alugar só as caixas, sem mudas
 
@@ -9,16 +28,6 @@ Para quem aluga as caixas sem comprar mudas.
 - **Onde lançar:** toque em **Alugar caixas**, na ficha do cliente ou em Estoque → Caixas. Informe quantas caixas de cada tamanho, a data e, se quiser, uma observação (a placa do caminhão, por exemplo). Confira o resumo e toque em **Registrar aluguel**.
 - **Como conta:** igual às caixas que vão com mudas: o aluguel por dia dos Ajustes das caixas, com no mínimo 1 diária. Na devolução, as caixas mais velhas voltam primeiro, venham de venda ou de aluguel. O aluguel se recebe pelo **Receber aluguel** da ficha do cliente, ou marcando "Recebi esse aluguel agora" na devolução.
 - **Onde aparece:** na ficha do cliente, na lista **Caixas alugadas** (dá para apagar um aluguel lançado errado); em Estoque → Caixas e no Painel, nas caixas com clientes e no aluguel a receber; no Excel, na aba Caixas, com a origem "Só caixas". Não aparece em Vendas e não mexe no estoque de mudas.
-
-### Como atualizar (quem já usa a 2.0, a 2.1, a 2.2 ou a 2.3)
-
-O pacote da 2.4 traz só os arquivos que mudaram desde a 2.0, inclusive os da 2.1, da 2.2 e da 2.3, nas mesmas pastas. Serve para quem está em qualquer uma delas. O seu `js/config.js` (dados do Firebase) não vem nele e fica como está.
-
-1. Suba os arquivos do pacote por cima dos atuais, no mesmo lugar onde o app está publicado, mantendo as pastas (`js/`, `js/telas/`, `css/`, `vendor/`, `testes/`…). No GitHub: Add file → Upload files, arraste o conteúdo da pasta e confirme em Commit changes.
-2. Abra o app em cada aparelho e toque em **Atualizar** quando aparecer "Nova versão disponível". Se não aparecer, feche o app por completo (tire da lista de apps abertos) e abra de novo; às vezes é preciso repetir uma vez. Em **Mais**, no fim da tela, confira se aparece a versão 2.4.0.
-3. Não precisa mexer nas regras do Firestore nem refazer a migração.
-
-> Atualize todos os aparelhos. Um aparelho com versão anterior não mostra as caixas (nem as alugadas sem mudas) e, se alguém corrigir por ele uma retirada que foi em caixas, as caixas daquela retirada se perdem.
 
 ## Novidade da 2.3.1: caixa que volta no mesmo dia paga 1 diária
 
