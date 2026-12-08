@@ -7,7 +7,7 @@ import {
     itensDaVenda, totalVenda, pagoVenda, saldoVenda, statusVenda, entregaVenda, quantidadeVenda,
     resumoItens, nomeDoCliente, filtrarVendas, contarPorFiltro, mesesDasVendas, validarRecebimento, validarPrecos,
     mensagemMudasProntas, FILTROS_VENDA,
-    situacaoRetiradas, retiradasDaVenda, quantidadeDaRetirada, valorRetirado, validarRetirada, mensagemRetirada,
+    situacaoRetiradas, retiradasDaVenda, quantidadeDaRetirada, valorRetirado, validarRetirada,
     mudasQueNaoSairam, chaveItem
 } from "../regras.js";
 import {
@@ -235,9 +235,8 @@ function blocoRetiradas(v) {
     const pct = sit.total > 0 ? Math.min(100, Math.round((sit.retirado / sit.total) * 100)) : 0;
     const ultima = sit.retiradas[0];
     const cliente = clientesPorId().get(v.clienteId);
-    const zap = !cancelada && cliente
-        ? linkWhatsApp(cliente.telefone, ultima ? mensagemRetirada(cliente, v, ultima) : mensagemMudasProntas(cliente, itensDaVenda(v)))
-        : "";
+    // com retirada: o resumo vai em imagem ou em texto (janela Enviar resumo); sem retirada: o aviso de mudas prontas
+    const zap = !cancelada && cliente && !ultima ? linkWhatsApp(cliente.telefone, mensagemMudasProntas(cliente, itensDaVenda(v))) : "";
     const valor = sit.retirado > 0 && sit.falta > 0 && !cancelada ? valorRetirado(v) : null;
 
     let situacao;
@@ -255,7 +254,9 @@ function blocoRetiradas(v) {
         <section class="retiradas" aria-labelledby="retiradas-titulo">
             <div class="retiradas-topo">
                 <h3 class="subtitulo" id="retiradas-titulo">Retiradas</h3>
-                ${zap ? html`<a class="botao texto" href="${zap}" target="_blank" rel="noopener">${icone("conversa", 20)} ${ultima ? "Enviar resumo" : "Avisar pelo WhatsApp"}</a>` : ""}
+                ${!cancelada && ultima
+                    ? html`<button type="button" class="botao texto" data-acao="venda:resumo" data-id="${v.id}">${icone("compartilhar", 20)} Enviar resumo</button>`
+                    : zap ? html`<a class="botao texto" href="${zap}" target="_blank" rel="noopener">${icone("conversa", 20)} Avisar pelo WhatsApp</a>` : ""}
             </div>
             ${sit.retirado > 0 ? html`
                 <p class="retiradas-numero"><span class="retiradas-grande num">${numero(sit.retirado)}</span> <span class="muted num">de ${numero(sit.total)} mudas retiradas</span></p>
