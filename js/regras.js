@@ -581,22 +581,43 @@ export function mensagemMudasProntas(cliente, itens) {
     return `Olá${nome ? ", " + nome : ""}! Suas mudas já estão prontas (${resumoItens(itens)}). Vamos combinar o melhor dia para a retirada?`;
 }
 
+// "3.060 Catuaí Vermelho 144, 1.850 Mundo Novo 379" e ", em 90 caixas do viveiro" (o aluguel é cobrado à parte)
+function oQueSaiu(retirada, nomes) {
+    return (retirada?.itens || [])
+        .map(i => `${numero(i.quantidade)} ${i.produto || nomes.get(chaveItem(i)) || "mudas"}`)
+        .join(", ");
+}
+function emCaixasDoViveiro(retirada) {
+    const caixas = (Array.isArray(retirada?.cargas) ? retirada.cargas : []).reduce((s, c) => s + (c && c.tipoId ? Number(c.caixas) || 0 : 0), 0);
+    return caixas > 0 ? `, em ${plural(caixas, "caixa", "caixas")} do viveiro` : "";
+}
+const diaMes = data => (ehDataISO(data) ? `${data.slice(8, 10)}/${data.slice(5, 7)}` : "");
+
 // resumo de uma retirada para mandar ao cliente
 export function mensagemRetirada(cliente, venda, retirada) {
     const nome = primeiroNome(cliente?.nome);
     const nomes = new Map(itensDaVenda(venda).map(i => [chaveItem(i), i.produto]));
-    const saiu = (retirada?.itens || [])
-        .map(i => `${numero(i.quantidade)} ${i.produto || nomes.get(chaveItem(i)) || "mudas"}`)
-        .join(", ");
-    const dia = ehDataISO(retirada?.data) ? ` em ${retirada.data.slice(8, 10)}/${retirada.data.slice(5, 7)}` : "";
-    // caixas do viveiro que foram junto (o aluguel é cobrado à parte)
-    const caixas = (Array.isArray(retirada?.cargas) ? retirada.cargas : []).reduce((s, c) => s + (c && c.tipoId ? Number(c.caixas) || 0 : 0), 0);
-    const emCaixas = caixas > 0 ? `, em ${plural(caixas, "caixa", "caixas")} do viveiro` : "";
+    const saiu = oQueSaiu(retirada, nomes);
+    const dia = ehDataISO(retirada?.data) ? ` em ${diaMes(retirada.data)}` : "";
+    const emCaixas = emCaixasDoViveiro(retirada);
     const sit = situacaoRetiradas(venda);
     const fim = sit.falta > 0
         ? ` Até agora saíram ${numero(sit.retirado)} de ${numero(sit.total)} mudas; faltam ${numero(sit.falta)}.`
         : ` Com ela, as ${numero(sit.total)} mudas foram todas retiradas. Obrigado!`;
     return `Olá${nome ? ", " + nome : ""}! Registrei a retirada de ${saiu}${dia}${emCaixas}.${fim}`;
+}
+
+// resumo de todas as retiradas de uma venda: uma linha por caminhão, da mais antiga para a mais nova
+export function mensagemTodasRetiradas(cliente, venda) {
+    const nome = primeiroNome(cliente?.nome);
+    const nomes = new Map(itensDaVenda(venda).map(i => [chaveItem(i), i.produto]));
+    const sit = situacaoRetiradas(venda);
+    const linhas = sit.retiradas.slice().reverse()
+        .map(r => `${diaMes(r.data) || "Sem data"}: ${oQueSaiu(r, nomes)}${emCaixasDoViveiro(r)}`);
+    const fim = sit.falta > 0
+        ? `Até agora saíram ${numero(sit.retirado)} de ${numero(sit.total)} mudas; faltam ${numero(sit.falta)}.`
+        : `Com elas, as ${numero(sit.total)} mudas foram todas retiradas. Obrigado!`;
+    return `Olá${nome ? ", " + nome : ""}! Segue o resumo das retiradas das mudas:\n${linhas.join("\n")}\n${fim}`;
 }
 
 export function mensagemOla(cliente) {
