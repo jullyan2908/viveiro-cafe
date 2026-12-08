@@ -780,6 +780,13 @@ button.linha-retirada:active { background: rgba(241, 230, 210, 0.05); }
 /* dois botões embaixo (Receber + Registrar retirada, Imprimir + Enviar PDF): cabem lado a lado até em 320 px */
 .folha-detalhe .folha-rodape > .botao:not(.largo),
 .folha-comprovante .folha-rodape > .botao { padding: 0 14px; }
+
+/* enviar resumo: a imagem que vai para o cliente e o texto, com as duas opções no rodapé */
+.resumo-imagem { margin: 14px 0 18px; min-height: 120px; display: grid; place-items: center; border-radius: 12px; background: var(--painel2); }
+.resumo-imagem img { display: block; width: 100%; max-width: 420px; height: auto; border-radius: 12px; }
+.resumo-texto { margin-top: 6px; padding: 12px 14px; border-radius: 12px; background: var(--painel2); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* lado a lado quando cabem; em tela estreita, um embaixo do outro (o texto do botão não quebra) */
+.folha-resumo .folha-rodape > .botao { flex: 1 1 auto; padding: 0 14px; white-space: nowrap; }
 @media (max-width: 359px) {
     .folha-detalhe .folha-rodape > .botao:not(.largo) .icone,
     .folha-comprovante .folha-rodape > .botao .icone { display: none; }
