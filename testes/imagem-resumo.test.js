@@ -1,7 +1,8 @@
 process.env.TZ = "America/Sao_Paulo";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dadosResumoRetirada, nomeArquivoResumo, desenharResumo } from "../js/imagem-resumo.js";
+import { dadosResumoRetirada, dadosResumoRetiradas, nomeArquivoResumo, desenharResumo } from "../js/imagem-resumo.js";
+import { mensagemRetirada, mensagemTodasRetiradas } from "../js/regras.js";
 
 const CAT = { produtoId: "e1", produto: "Catuaí Vermelho 144" };
 const MN = { produtoId: "e2", produto: "Mundo Novo 379" };
@@ -113,4 +114,67 @@ test("desenho: mede igual ao que desenha, cresce com as linhas e não passa da l
     desenharResumo(ctx3, longa, { desenhar: true });
     const partes = e3.filter(e => /Catuaí Amarelo|semente|especial/.test(e.t));
     assert.ok(partes.length >= 2, "quebrou o nome em mais de uma linha");
+});
+
+test("todas as retiradas: cada caminhão, da mais antiga para a mais nova, com o que levou", () => {
+    const d = dadosResumoRetiradas({ venda, cliente: { nome: "Fazenda Santa Rita" }, viveiro });
+    assert.equal(d.modo, "todas");
+    assert.equal(d.dataVenda, "20/10/2026");
+    assert.equal(d.data, "08/12/2026", "a data da última retirada vai no nome do arquivo");
+    assert.deepEqual(d.retiradas.map(r => [r.data, r.total, r.obs, r.linhas.map(l => `${l.produto} | ${l.comoFoi} | ${l.quantidade}`)]), [
+        ["22/10/2026", "4.050", "Caminhão do Zé", ["Catuaí Vermelho 144 | 50 caixas de 54 | 2.700", "Catuaí Vermelho 144 | 30 caixas de 45 | 1.350"]],
+        ["29/10/2026", "3.000", "", ["Catuaí Vermelho 144 | a granel | 3.000"]],
+        ["05/11/2026", "6.240", "", ["Catuaí Vermelho 144 | 60 caixas de 54 | 3.240", "Mundo Novo 379 | 50 caixas de 45 | 2.250", "Mundo Novo 379 | a granel | 750"]],
+        ["08/12/2026", "4.910", "Caminhão do Tião", ["Catuaí Vermelho 144 | 40 caixas de 54 | 2.160", "Catuaí Vermelho 144 | 20 caixas de 45 | 900",
+            "Mundo Novo 379 | 30 caixas de 45 | 1.350", "Mundo Novo 379 | a granel | 500"]]
+    ]);
+    assert.deepEqual([d.retirado, d.total, d.textoFalta], ["18.200", "25.000", "Faltam 6.800 mudas"]);
+    assert.equal(nomeArquivoResumo(d), "resumo-retiradas-fazenda-santa-rita-08-12-2026.png");
+
+    // uma variedade só e sem caixas: cada caminhão é só a data e o total
+    const simples = {
+        id: "v2", clienteId: "c1", clienteNome: "Antônio Ferreira", data: "2026-11-20",
+        itens: [{ ...CAT, quantidade: 8000, valor: 8800 }],
+        retiradas: [
+            { id: "s1", data: "2026-11-25", itens: [{ ...CAT, quantidade: 3000 }], criadoEm: 1, obs: "Placa ABC" },
+            { id: "s2", data: "2026-12-08", itens: [{ ...CAT, quantidade: 2500 }], criadoEm: 2 }
+        ]
+    };
+    const s2 = dadosResumoRetiradas({ venda: simples, cliente: null, viveiro: {} });
+    assert.deepEqual(s2.retiradas.map(r => [r.data, r.total, r.obs, r.linhas.length]), [["25/11/2026", "3.000", "Placa ABC", 0], ["08/12/2026", "2.500", "", 0]]);
+});
+
+test("texto de todas as retiradas: uma linha por caminhão e o que falta", () => {
+    const cliente = { nome: "Fazenda Santa Rita" };
+    assert.equal(mensagemTodasRetiradas(cliente, venda), [
+        "Olá, Fazenda! Segue o resumo das retiradas das mudas:",
+        "22/10: 4.050 Catuaí Vermelho 144, em 80 caixas do viveiro",
+        "29/10: 3.000 Catuaí Vermelho 144",
+        "05/11: 3.240 Catuaí Vermelho 144, 3.000 Mundo Novo 379, em 110 caixas do viveiro",
+        "08/12: 3.060 Catuaí Vermelho 144, 1.850 Mundo Novo 379, em 90 caixas do viveiro",
+        "Até agora saíram 18.200 de 25.000 mudas; faltam 6.800."
+    ].join("\n"));
+    // a mensagem de uma retirada continua a mesma
+    assert.equal(mensagemRetirada(cliente, venda, venda.retiradas[3]),
+        "Olá, Fazenda! Registrei a retirada de 3.060 Catuaí Vermelho 144, 1.850 Mundo Novo 379 em 08/12, em 90 caixas do viveiro. Até agora saíram 18.200 de 25.000 mudas; faltam 6.800.");
+    const tudo = { ...venda, itens: [{ ...CAT, quantidade: 13350, valor: 1 }, { ...MN, quantidade: 4850, valor: 1 }] };
+    assert.match(mensagemTodasRetiradas(cliente, tudo), /\nCom elas, as 18\.200 mudas foram todas retiradas\. Obrigado!$/);
+});
+
+test("desenho de todas as retiradas: escreve cada caminhão e fica mais comprido", () => {
+    const d = dadosResumoRetiradas({ venda, cliente: { nome: "Fazenda Santa Rita" }, viveiro });
+    const { ctx, escritos } = contextoFalso();
+    const medida = desenharResumo(ctx, d, { desenhar: false });
+    const altura = desenharResumo(ctx, d, { desenhar: true });
+    assert.equal(altura, medida);
+    const textos = escritos.map(e => e.t);
+    for (const t of ["Resumo das retiradas", "Todas as retiradas", "Fazenda Santa Rita", "Venda de 20/10/2026", "Cada caminhão",
+        "22/10/2026", "4.050", "Catuaí Vermelho 144, 50 caixas de 54", "2.700", "Caminhão do Zé", "29/10/2026", "05/11/2026", "08/12/2026",
+        "Mundo Novo 379, a granel", "Caminhão do Tião", "18.200", "Faltam 6.800 mudas"]) {
+        assert.ok(textos.includes(t), `faltou escrever: ${t}`);
+    }
+    assert.ok(!textos.includes("Neste caminhão"));
+    const { ctx: c2 } = contextoFalso();
+    const ultima = desenharResumo(c2, dadosResumoRetirada({ venda, retirada: venda.retiradas[3], cliente: { nome: "Fazenda Santa Rita" }, viveiro }), { desenhar: false });
+    assert.ok(altura > ultima, "quatro caminhões dão uma imagem mais comprida que um");
 });
