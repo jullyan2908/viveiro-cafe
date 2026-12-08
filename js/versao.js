@@ -1,7 +1,7 @@
 // Gerado por tools/nova-versao.mjs — não edite à mão.
 // Rode "npm run versao" depois de mudar qualquer arquivo do app.
-self.VERSAO_APP = "2.4.0";
-self.VERSAO_ARQUIVOS = "835d9edb7d";
+self.VERSAO_APP = "2.5.0";
+self.VERSAO_ARQUIVOS = "f647346fb8";
 self.ARQUIVOS_APP = [
     "./",
     "css/estilo.css",
@@ -21,6 +21,7 @@ self.ARQUIVOS_APP = [
     "js/db.js",
     "js/estado.js",
     "js/excel.js",
+    "js/imagem-resumo.js",
     "js/migracao.js",
     "js/principal.js",
     "js/regras.js",
@@ -32,6 +33,7 @@ self.ARQUIVOS_APP = [
     "js/telas/form-venda.js",
     "js/telas/mais.js",
     "js/telas/painel.js",
+    "js/telas/resumo.js",
     "js/telas/vendas.js",
     "js/ui.js",
     "js/util.js",

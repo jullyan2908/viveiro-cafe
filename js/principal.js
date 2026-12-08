@@ -24,6 +24,7 @@ import * as formCliente from "./telas/form-cliente.js";
 import * as formVenda from "./telas/form-venda.js";
 import * as comprovante from "./telas/comprovante.js";
 import * as caixas from "./telas/caixas.js";
+import * as resumo from "./telas/resumo.js";
 
 const ABAS = [painel.tela, estoque.tela, vendas.tela, clientes.tela, mais.tela];
 const POR_ID = Object.fromEntries(ABAS.map(t => [t.id, t]));
@@ -430,7 +431,7 @@ definirTratadorFalha(erro => {
 // ---------- ligações ----------
 
 function juntar(chave) {
-    const fontes = [painel, estoque, vendas, clientes, mais, formCliente, formVenda, comprovante, caixas, auth];
+    const fontes = [painel, estoque, vendas, clientes, mais, formCliente, formVenda, comprovante, caixas, resumo, auth];
     return Object.assign({}, ...fontes.map(m => (m.eventos && m.eventos[chave]) || {}));
 }
 
